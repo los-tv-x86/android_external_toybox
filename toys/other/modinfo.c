@@ -107,8 +107,9 @@ void modinfo_main(void)
   // Android (as shipped by Google) currently only has modules on /vendor.
   // Android does not support multiple sets of modules for different kernels.
   if (CFG_IS_ANDROID) {
-   if (!TT.b) TT.b = "/vendor";
-   if (!TT.k) TT.k = "";
+   uname(&uts);
+   if (!TT.b) TT.b = "/system";
+   if (!TT.k) TT.k = uts.release;
   } else {
    uname(&uts);
    if (!TT.b) TT.b = "";
