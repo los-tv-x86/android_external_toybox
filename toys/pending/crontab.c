@@ -234,6 +234,7 @@ static void update_crontab(char *src, char *dest)
   int fdin, fdout;
 
   snprintf(toybuf, sizeof(toybuf), "%s%s", TT.cdir, dest);
+  unlink(toybuf);
   fdout = xcreate(toybuf, O_WRONLY|O_CREAT|O_TRUNC, 0600);
   fdin = xopenro(src);
   xsendfile(fdin, fdout);
@@ -349,7 +350,7 @@ void crontab_main(void)
 
   if (!toys.optc) {
     if (!FLAG_elr) {
-      if (toys.optflags & FLAG_u) 
+      if (toys.optflags & FLAG_u)
         help_exit("file name must be specified for replace");
       do_replace(pwd->pw_name);
     }

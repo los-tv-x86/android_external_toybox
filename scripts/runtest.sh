@@ -102,7 +102,9 @@ skipnot()
 # Skip this test (rest of command line) when not running toybox.
 toyonly()
 {
-  IS_TOYBOX="$("$C" --version 2>/dev/null)"
+  [ -z "$TEST_HOST" ] && IS_TOYBOX=toybox
+  : ${IS_TOYBOX:=$("$C" --version 2>/dev/null | grep -o toybox)} \
+    ${IS_TOYBOX:="$(basename $(readlink -f "$C"))"}
   # Ideally we'd just check for "toybox", but toybox sed lies to make autoconf
   # happy, so we have at least two things to check for.
   case "$IS_TOYBOX" in
@@ -145,7 +147,7 @@ testing()
   if ! verbose_has quiet && { [ -n "$DIFF" ] || verbose_has spam; }
   then
     [ ! -z "$4" ] && printf "%s\n" "echo -ne \"$4\" > input"
-    printf "%s\n" "echo -ne '$5' |$EVAL $2"
+    printf "%s\n" "echo -ne '$5' |$EVAL ${2@Q}"
     [ -n "$DIFF" ] && printf "%s\n" "$DIFF"
   fi
 
@@ -163,6 +165,16 @@ testcmd()
   wrong_args "$@"
 
   testing "${1:-$CMDNAME $2}" "\"$C\" $2" "$3" "$4" "$5"
+}
+
+utf8locale()
+{
+  local i
+
+  for i in $LC_ALL C.UTF-8 en_US.UTF-8
+  do
+    [ "$(LC_ALL=$i locale charmap 2>/dev/null)" == UTF-8 ] && LC_ALL=$i && break
+  done
 }
 
 # Simple implementation of "expect" written in shell.

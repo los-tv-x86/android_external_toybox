@@ -65,7 +65,7 @@ struct mtab_list *xgetmountlist(char *path)
   int i, count;
 
   if (path) error_exit("xgetmountlist");
-  if ((count = getmntinfo(&entries, 0)) == 0) perror_exit("getmntinfo");
+  if (!(count = getmntinfo(&entries, MNT_WAIT))) perror_exit("getmntinfo");
 
   // The "test" part of the loop is done before the first time through and
   // again after each "increment", so putting the actual load there avoids
@@ -380,18 +380,19 @@ int mknodat(int dirfd, const char *path, mode_t mode, dev_t dev)
 }
 
 // As of 10.15, macOS offers an fcntl F_PREALLOCATE rather than fallocate()
-// or posix_fallocate() calls.
+// or posix_fallocate() calls. The fcntl only (as the name implies)
+// pre-allocates, so we also need to ftruncate() afterwards.
 int posix_fallocate(int fd, off_t offset, off_t length)
 {
-  int e = errno, result;
+  int e = errno, result = 0;
   fstore_t f;
 
   f.fst_flags = F_ALLOCATEALL;
   f.fst_posmode = F_PEOFPOSMODE;
-  f.fst_offset = offset;
-  f.fst_length = length;
+  f.fst_offset = 0;
+  f.fst_length = offset + length;
   if (fcntl(fd, F_PREALLOCATE, &f) == -1) result = errno;
-  else result = ftruncate(fd, length);
+  else if (ftruncate(fd, maxof(offset+length, fdlength(fd)))) result = errno;
   errno = e;
   return result;
 }
@@ -657,7 +658,7 @@ long long sendfile_len(int in, int out, long long bytes, long long *consumed)
 
     errno = 0;
     if (try_cfr) {
-      if (bytes<0 || bytes>(1<<30)) len = (1<<30);
+      if (bytes<0 || len>(1<<30)) len = (1<<30);
       len = syscall(try_cfr, in, 0, out, 0, len, 0);
       if (len < 0) {
         try_cfr = 0;
@@ -731,3 +732,14 @@ int timer_settime_wrap(timer_t t, int flags, struct itimerspec *val,
   return syscall(SYS_timer_settime, t, flags, val, old);
 }
 #endif
+
+// Atomically swap two files
+int rename_exchange(char *file1, char *file2)
+{
+#if defined(__linux__) && __ANDROID_API__ > __ANDROID_API_R__
+  // 2 is RENAME_EXCHANGE
+  return syscall(SYS_renameat2, AT_FDCWD, file1, AT_FDCWD, file2, 2);
+#else
+  return ENOSYS;
+#endif
+}

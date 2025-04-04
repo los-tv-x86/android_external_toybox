@@ -65,7 +65,7 @@ static speed_t speed(int baud)
 
   for (i=0;i<ARRAY_LEN(bauds);i++) if (bauds[i] == baud) break;
   if (i == ARRAY_LEN(bauds)) error_exit("unknown speed: %d", baud);
-  return i+4081*(i>16);
+  return i+4081*(i>=16);
 }
 
 struct flag {
@@ -406,7 +406,7 @@ void stty_main(void)
       }
     }
 
-    tcsetattr(TT.fd, TCSAFLUSH, &new);
+    tcsetattr(TT.fd, TCSADRAIN, &new);
     xtcgetattr(&old);
     if (memcmp(&old, &new, sizeof(old)))
       error_exit("unable to perform all requested operations on %s", TT.F);

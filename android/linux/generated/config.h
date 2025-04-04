@@ -30,6 +30,8 @@
 #define USE_TOYBOX_SUID(...)
 #define CFG_TOYBOX_UID_SYS 100
 #define CFG_TOYBOX_UID_USR 500
+#define CFG_TOYBOX_ZHELP 0
+#define USE_TOYBOX_ZHELP(...)
 #define CFG_ACPI 0
 #define USE_ACPI(...)
 #define CFG_ARCH 0
@@ -40,6 +42,8 @@
 #define USE_ARP(...)
 #define CFG_ASCII 0
 #define USE_ASCII(...)
+#define CFG_AWK 0
+#define USE_AWK(...)
 #define CFG_BASE32 0
 #define USE_BASE32(...)
 #define CFG_BASE64 0
@@ -106,6 +110,8 @@
 #define USE_CROND(...)
 #define CFG_CRONTAB 0
 #define USE_CRONTAB(...)
+#define CFG_CSPLIT 0
+#define USE_CSPLIT(...)
 #define CFG_CUT 1
 #define USE_CUT(...) __VA_ARGS__
 #define CFG_DATE 1
@@ -310,8 +316,6 @@
 #define USE_KILL(...)
 #define CFG_KLOGD 0
 #define USE_KLOGD(...)
-#define CFG_KLOGD_SOURCE_RING_BUFFER 0
-#define USE_KLOGD_SOURCE_RING_BUFFER(...)
 #define CFG_LAST 0
 #define USE_LAST(...)
 #define CFG_LINK 0
@@ -358,6 +362,8 @@
 #define USE_MDEV_CONF(...)
 #define CFG_MDEV 0
 #define USE_MDEV(...)
+#define CFG_MEMEATER 0
+#define USE_MEMEATER(...)
 #define CFG_MICROCOM 1
 #define USE_MICROCOM(...) __VA_ARGS__
 #define CFG_MIX 0
@@ -366,16 +372,6 @@
 #define USE_MKDIR(...) __VA_ARGS__
 #define CFG_MKDIR_Z 0
 #define USE_MKDIR_Z(...)
-#define CFG_MKE2FS_EXTENDED 0
-#define USE_MKE2FS_EXTENDED(...)
-#define CFG_MKE2FS_GEN 0
-#define USE_MKE2FS_GEN(...)
-#define CFG_MKE2FS 0
-#define USE_MKE2FS(...)
-#define CFG_MKE2FS_JOURNAL 0
-#define USE_MKE2FS_JOURNAL(...)
-#define CFG_MKE2FS_LABEL 0
-#define USE_MKE2FS_LABEL(...)
 #define CFG_MKFIFO 0
 #define USE_MKFIFO(...)
 #define CFG_MKFIFO_Z 0
@@ -396,8 +392,8 @@
 #define USE_MODPROBE(...)
 #define CFG_MORE 0
 #define USE_MORE(...)
-#define CFG_MOUNT 0
-#define USE_MOUNT(...)
+#define CFG_MOUNT 1
+#define USE_MOUNT(...) __VA_ARGS__
 #define CFG_MOUNTPOINT 0
 #define USE_MOUNTPOINT(...)
 #define CFG_MV 1
@@ -416,6 +412,8 @@
 #define USE_NL(...) __VA_ARGS__
 #define CFG_NOHUP 0
 #define USE_NOHUP(...)
+#define CFG_NOLOGIN 0
+#define USE_NOLOGIN(...)
 #define CFG_NPROC 1
 #define USE_NPROC(...) __VA_ARGS__
 #define CFG_NSENTER 0
@@ -600,6 +598,10 @@
 #define USE_TRUNCATE(...) __VA_ARGS__
 #define CFG_TR 1
 #define USE_TR(...) __VA_ARGS__
+#define CFG_TS 0
+#define USE_TS(...)
+#define CFG_TSORT 0
+#define USE_TSORT(...)
 #define CFG_TTY 0
 #define USE_TTY(...)
 #define CFG_TUNCTL 0
@@ -608,8 +610,8 @@
 #define USE_UCLAMPSET(...)
 #define CFG_ULIMIT 0
 #define USE_ULIMIT(...)
-#define CFG_UMOUNT 0
-#define USE_UMOUNT(...)
+#define CFG_UMOUNT 1
+#define USE_UMOUNT(...) __VA_ARGS__
 #define CFG_UNAME 1
 #define USE_UNAME(...) __VA_ARGS__
 #define CFG_UNICODE 0
@@ -620,8 +622,8 @@
 #define USE_UNIX2DOS(...) __VA_ARGS__
 #define CFG_UNLINK 0
 #define USE_UNLINK(...)
-#define CFG_UNSHARE 0
-#define USE_UNSHARE(...)
+#define CFG_UNSHARE 1
+#define USE_UNSHARE(...) __VA_ARGS__
 #define CFG_UPTIME 0
 #define USE_UPTIME(...)
 #define CFG_USERADD 0

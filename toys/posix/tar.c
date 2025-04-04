@@ -20,7 +20,7 @@
  * No --no-null because the args infrastructure isn't ready.
  * Until args.c learns about no- toggles, --no-thingy always wins over --thingy
 
-USE_TAR(NEWTOY(tar, "&(one-file-system)(no-ignore-case)(ignore-case)(no-anchored)(anchored)(no-wildcards)(wildcards)(no-wildcards-match-slash)(wildcards-match-slash)(show-transformed-names)(selinux)(restrict)(full-time)(no-recursion)(null)(numeric-owner)(no-same-permissions)(overwrite)(exclude)*(sort);:(mode):(mtime):(group):(owner):(to-command):~(strip-components)(strip)#~(transform)(xform)*o(no-same-owner)p(same-permissions)k(keep-old)c(create)|h(dereference)x(extract)|t(list)|v(verbose)J(xz)j(bzip2)z(gzip)S(sparse)O(to-stdout)P(absolute-names)m(touch)X(exclude-from)*T(files-from)*I(use-compress-program):C(directory):f(file):as[!txc][!jzJa]", TOYFLAG_USR|TOYFLAG_BIN))
+USE_TAR(NEWTOY(tar, "&(one-file-system)(no-ignore-case)(ignore-case)(no-anchored)(anchored)(no-wildcards)(wildcards)(no-wildcards-match-slash)(wildcards-match-slash)(show-transformed-names)(selinux)(restrict)(full-time)(no-recursion)(null)(numeric-owner)(no-same-permissions)(overwrite)(exclude)*(sort);:(mode):(mtime):(group):(owner):(to-command):~(strip-components)(strip)#~(transform)(xform)*Z(zstd)o(no-same-owner)p(same-permissions)k(keep-old)c(create)|h(dereference)x(extract)|t(list)|v(verbose)J(xz)j(bzip2)z(gzip)S(sparse)O(to-stdout)P(absolute-names)m(touch)X(exclude-from)*T(files-from)*I(use-compress-program):C(directory):f(file):as[!txc][!jzJa]", TOYFLAG_USR|TOYFLAG_BIN|TOYFLAG_UMASK))
 
 config TAR
   bool "tar"
@@ -36,7 +36,7 @@ config TAR
     J  xz compression        j  bzip2 compression     z  gzip compression
     o  Ignore owner          h  Follow symlinks       m  Ignore mtime
     O  Extract to stdout     X  exclude names in FILE T  include names in FILE
-    s  Sort dirs (--sort)
+    s  Sort dirs (--sort)    Z  zstd compression
 
     --exclude        FILENAME to exclude  --full-time         Show seconds with -tv
     --mode MODE      Adjust permissions   --owner NAME[:UID]  Set file ownership
@@ -84,7 +84,7 @@ GLOBALS(
   // Parsed information about a tar header.
   struct tar_header {
     char *name, *link_target, *uname, *gname;
-    long long size, ssize;
+    long long size, ssize, oldsparse;
     uid_t uid;
     gid_t gid;
     mode_t mode;
@@ -284,11 +284,12 @@ static int add_to_tar(struct dirtree *node)
     if (S_ISDIR(st->st_mode) && !node->again) {
       free(name);
 
-      return DIRTREE_BREADTH;
+      return DIRTREE_BREADTH|DIRTREE_SYMFOLLOW*FLAG(h);
+
     } else if ((node->again&DIRTREE_BREADTH) && node->child) {
       struct dirtree *dt, **sort = xmalloc(sizeof(void *)*node->extra);
 
-      for (node->extra = 0, dt = node->child; dt; dt = dt->next) 
+      for (node->extra = 0, dt = node->child; dt; dt = dt->next)
         sort[node->extra++] = dt;
       qsort(sort, node->extra--, sizeof(void *), (void *)dirtree_sort);
       node->child = *sort;
@@ -343,7 +344,7 @@ static int add_to_tar(struct dirtree *node)
 
   // Are there hardlinks to a non-directory entry?
   lnk = 0;
-  if (st->st_nlink>1 && !S_ISDIR(st->st_mode)) {
+  if ((st->st_nlink>1 || FLAG(h)) && !S_ISDIR(st->st_mode)) {
     // Have we seen this dev&ino before?
     for (i = 0; i<TT.hlc; i++) if (same_dev_ino(st, &TT.hlx[i].di)) break;
     if (i != TT.hlc) lnk = TT.hlx[i].arg;
@@ -402,10 +403,10 @@ static int add_to_tar(struct dirtree *node)
       if (len>999999 || (sz && len>sz)) len = -1, errno = E2BIG;
       if (buf || len<1) {
         if (len>0) {
-          strcpy(buf+start+sz, "\n");
-          write_prefix_block(buf, start+sz+2, 'x');
+          strcpy(buf+start+sz-1, "\n");
+          write_prefix_block(buf, start+sz, 'x');
         } else if (errno==ENODATA || errno==ENOTSUP) len = 0;
-        if (len) perror_msg("getfilecon %s", name);
+        if (len<0) perror_msg("getfilecon %s", name);
 
         free(buf);
         break;
@@ -414,7 +415,7 @@ static int add_to_tar(struct dirtree *node)
       // Allocate buffer. Length includes prefix: calculate twice (wrap 99->100)
       temp = snprintf(0, 0, "%d", sz = (start = 22)+len+1);
       start += temp + (temp != snprintf(0, 0, "%d", temp+sz));
-      buf = xmprintf("%u RHT.%s=%.*s", start+len+1, sec, sz = len, "");
+      buf = xmprintf("%u RHT.%s=%.*s", start+len, sec, sz = len, "");
     }
   }
 
@@ -525,6 +526,12 @@ static void wsettime(char *s, long long sec)
     perror_msg("settime %lld %s", sec, s);
 }
 
+static void freedup(char **to, char *from)
+{
+  free(*to);
+  *to = xstrdup(from);
+}
+
 // Do pending directory utimes(), NULL to flush all.
 static int dirflush(char *name, int isdir)
 {
@@ -546,8 +553,7 @@ static int dirflush(char *name, int isdir)
 
     // --restrict means first entry extracted is what everything must be under
     if (FLAG(restrict)) {
-      free(TT.cwd);
-      TT.cwd = xstrdup(s);
+      freedup(&TT.cwd, s);
       toys.optflags ^= FLAG_restrict;
     }
     // use resolved name so trailing / is stripped
@@ -589,7 +595,7 @@ static void sendfile_sparse(int fd)
         }
       } else {
         sent = len;
-        if (!(len = TT.sparse[i*2+1]) && ftruncate(fd, sent+len))
+        if (!(len = TT.sparse[i*2+1]) && ftruncate(fd, sent))
           perror_msg("ftruncate");
       }
       if (len+used>TT.hdr.size) error_exit("sparse overflow");
@@ -615,7 +621,7 @@ static void extract_to_disk(char *name)
 
   if (dirflush(name, S_ISDIR(ala))) {
     if (S_ISREG(ala) && !TT.hdr.link_target) skippy(TT.hdr.size);
- 
+
     return;
   }
 
@@ -636,7 +642,7 @@ static void extract_to_disk(char *name)
     } else {
       int fd = WARN_ONLY|O_WRONLY|O_CREAT|(FLAG(overwrite) ? O_TRUNC : O_EXCL);
 
-      if ((fd = xcreate(name, fd, ala&07777)) != -1) sendfile_sparse(fd);
+      if ((fd = xcreate(name, fd, 0700)) != -1) sendfile_sparse(fd);
       else return skippy(TT.hdr.size);
     }
   } else if (S_ISDIR(ala)) {
@@ -645,7 +651,7 @@ static void extract_to_disk(char *name)
   } else if (S_ISLNK(ala)) {
     if (symlink(TT.hdr.link_target, name))
       return perror_msg("can't link '%s' -> '%s'", name, TT.hdr.link_target);
-  } else if (mknod(name, ala, TT.hdr.device))
+  } else if (mknod(name, ala&~toys.old_umask, TT.hdr.device))
     return perror_msg("can't create '%s'", name);
 
   // Set ownership
@@ -667,7 +673,7 @@ static void extract_to_disk(char *name)
     if (lchown(name, u, g)) perror_msg("chown %d:%d '%s'", u, g, name);;
   }
 
-  if (!S_ISLNK(ala)) chmod(name, FLAG(p) ? ala : ala&0777);
+  if (!S_ISLNK(ala)) chmod(name, FLAG(p) ? ala : ala&0777&~toys.old_umask);
 
   // Apply mtime.
   if (!FLAG(m)) {
@@ -751,11 +757,11 @@ static void unpack_tar(char *first)
             sefd = xopen("/proc/self/attr/fscreate", O_WRONLY|WARN_ONLY);
             if (sefd==-1 ||  i!=write(sefd, pp, i))
               perror_msg("setfscreatecon %s", pp);
-          } else if (strstart(&pp, "path=")) {
-            free(TT.hdr.name);
-            TT.hdr.name = xstrdup(pp);
-            break;
-          }
+          } else if (strstart(&pp, "path=")) freedup(&TT.hdr.name, pp);
+          // legacy sparse format circa 2005
+          else if (strstart(&pp, "GNU.sparse.name=")) freedup(&TT.hdr.name, pp);
+          else if (strstart(&pp, "GNU.sparse.realsize="))
+            TT.hdr.oldsparse = atoll(pp);
         }
         free(buf);
       }
@@ -794,11 +800,42 @@ static void unpack_tar(char *first)
       TT.sparselen /= 2;
       if (TT.sparselen)
         TT.hdr.ssize = TT.sparse[2*TT.sparselen-1]+TT.sparse[2*TT.sparselen-2];
-    } else TT.hdr.ssize = TT.hdr.size;
+    } else {
+      TT.hdr.ssize = TT.hdr.size;
+
+      // Handle obsolete sparse format
+      if (TT.hdr.oldsparse>0) {
+        char sparse[512], c;
+        long long ll = 0;
+
+        s = sparse+512;
+        for (i = 0;;) {
+          if (s == sparse+512) {
+            if (TT.hdr.size<512) break;
+            xreadall(TT.fd, s = sparse, 512);
+            TT.hdr.size -= 512;
+          } else if (!(c = *s++)) break;
+          else if (isdigit(c)) ll = (10*ll)+c-'0';
+          else {
+            if (!TT.sparselen)
+              TT.sparse = xzalloc(((TT.sparselen = ll)+1)*2*sizeof(long long));
+            else TT.sparse[i++] = ll;
+            ll = 0;
+            if (i == TT.sparselen*2) break;
+          }
+        }
+        if (TT.sparselen) {
+          ll = TT.sparse[2*(TT.sparselen-1)]+TT.sparse[2*TT.sparselen-1];
+          if (TT.hdr.oldsparse>ll)
+            TT.sparse[2*TT.sparselen++] = TT.hdr.oldsparse;
+        }
+        TT.hdr.oldsparse = 0;
+      }
+    }
 
     // At this point, we have something to output. Convert metadata.
     TT.hdr.mode = OTOI(tar.mode)&0xfff;
-    if (tar.type == 'S' || !tar.type) TT.hdr.mode |= 0x8000;
+    if (tar.type == 'S' || !tar.type || !*tar.magic) TT.hdr.mode |= 0x8000;
     else TT.hdr.mode |= (char []){8,8,10,2,6,4,1,8}[tar.type-'0']<<12;
     TT.hdr.uid = OTOI(tar.uid);
     TT.hdr.gid = OTOI(tar.gid);
@@ -964,9 +1001,9 @@ static void do_XT(char **pline, long len)
   if (pline) trim2list(TT.X ? &TT.excl : &TT.incl, *pline);
 }
 
-static  char *get_archiver()
+static char *get_archiver()
 {
-  return TT.I ? : FLAG(z) ? "gzip" : FLAG(j) ? "bzip2" : "xz";
+  return TT.I ? : FLAG(z)?"gzip" : FLAG(j)?"bzip2" : FLAG(Z)?"zstd" : "xz";
 }
 
 void tar_main(void)
@@ -1032,7 +1069,8 @@ void tar_main(void)
   // nommu reentry for nonseekable input skips this, parent did it for us
   if (toys.stacktop) {
     if (TT.f && strcmp(TT.f, "-"))
-      TT.fd = xcreate(TT.f, TT.fd*(O_WRONLY|O_CREAT|O_TRUNC), 0666);
+      TT.fd = xcreate(TT.f, TT.fd*(O_WRONLY|O_CREAT|O_TRUNC),
+                      0666&~toys.old_umask);
     // Get destination directory
     if (TT.C) xchdir(TT.C);
   }
@@ -1056,13 +1094,14 @@ void tar_main(void)
     char *hdr = 0;
 
     // autodetect compression type when not specified
-    if (!(FLAG(j)||FLAG(z)||FLAG(I)||FLAG(J))) {
+    if (!(FLAG(j)||FLAG(z)||FLAG(I)||FLAG(J)||FLAG(Z))) {
       len = xread(TT.fd, hdr = toybuf+sizeof(toybuf)-512, 512);
       if (len!=512 || !is_tar_header(hdr)) {
         // detect gzip and bzip signatures
         if (SWAP_BE16(*(short *)hdr)==0x1f8b) toys.optflags |= FLAG_z;
         else if (!smemcmp(hdr, "BZh", 3)) toys.optflags |= FLAG_j;
-        else if (peek_be(hdr, 7) == 0xfd377a585a0000UL) toys.optflags |= FLAG_J;
+	else if (!smemcmp(hdr, "\x28\xb5\x2f\xfd", 4)) toys.optflags|=FLAG_Z;
+        else if (peek_be(hdr, 7) == 0xfd377a585a0000ULL) toys.optflags |= FLAG_J;
         else error_exit("Not tar");
 
         // if we can seek back we don't need to loop and copy data
@@ -1070,10 +1109,10 @@ void tar_main(void)
       }
     }
 
-    if (FLAG(j)||FLAG(z)||FLAG(I)||FLAG(J)) {
+    if (FLAG(j)||FLAG(z)||FLAG(I)||FLAG(J)||FLAG(Z)) {
       int pipefd[2] = {hdr ? -1 : TT.fd, -1}, i, pid;
       struct string_list *zcat = FLAG(I) ? 0 : find_in_path(getenv("PATH"),
-        FLAG(z) ? "zcat" : FLAG(j) ? "bzcat" : "xzcat");
+        FLAG(z)?"zcat" : FLAG(j)?"bzcat" : FLAG(Z)?"zstdcat" : "xzcat");
 
       // Toybox provides more decompressors than compressors, so try them first
       TT.pid = xpopen_both(zcat ? (char *[]){zcat->str, 0} :
@@ -1136,17 +1175,19 @@ void tar_main(void)
     struct double_list *dl = TT.incl;
 
     // autodetect compression type based on -f name. (Use > to avoid.)
-    if (TT.f && !FLAG(j) && !FLAG(z) && !FLAG(I) && !FLAG(J)) {
+    if (TT.f && !(FLAG(j)||FLAG(z)||FLAG(I)||FLAG(J)||FLAG(Z))) {
       char *tbz[] = {".tbz", ".tbz2", ".tar.bz", ".tar.bz2"};
       if (strend(TT.f, ".tgz") || strend(TT.f, ".tar.gz"))
         toys.optflags |= FLAG_z;
-      if (strend(TT.f, ".txz") || strend(TT.f, ".tar.xz"))
+      else if (strend(TT.f, ".txz") || strend(TT.f, ".tar.xz"))
         toys.optflags |= FLAG_J;
+      else if (strend(TT.f, ".tzst") || strend(TT.f, ".tar.zst"))
+        toys.optflags |= FLAG_Z;
       else for (len = 0; len<ARRAY_LEN(tbz); len++)
         if (strend(TT.f, tbz[len])) toys.optflags |= FLAG_j;
     }
 
-    if (FLAG(j)||FLAG(z)||FLAG(I)||FLAG(J)) {
+    if (FLAG(j)||FLAG(z)||FLAG(I)||FLAG(J)||FLAG(Z)) {
       int pipefd[2] = {-1, TT.fd};
 
       TT.pid = xpopen_both((char *[]){get_archiver(), 0}, pipefd);

@@ -72,41 +72,53 @@ static const int NEED_OPTIONS =
 #endif
 
 #include "generated/help.h"
-static char *help_data =
+static const char help_data[] =
 #include "generated/newtoys.h"
 ;
+
+#if CFG_TOYBOX_ZHELP
+#include "generated/zhelp.h"
+#else
+static char *zhelp_data = 0;
+#define ZHELP_LEN 0
+#endif
 
 void show_help(FILE *out, int flags)
 {
   int i = toys.which-toy_list;
-  char *s, *ss;
+  char *s, *ss, *hd;
 
-  if (CFG_TOYBOX_HELP) {
-    if (flags & HELP_HEADER)
-      fprintf(out, "Toybox %s"USE_TOYBOX(" multicall binary")"%s\n\n",
-        toybox_version, (CFG_TOYBOX && i) ? " (see toybox --help)"
-        : " (see https://landley.net/toybox)");
+  if (!CFG_TOYBOX_HELP) return;
 
-    for (;;) {
-      s = help_data;
-      while (i--) s += strlen(s) + 1;
-      // If it's an alias, restart search for real name
-      if (*s != 255) break;
-      i = toy_find(++s)-toy_list;
-      if ((flags & HELP_SEE) && toy_list[i].flags) {
-        if (flags & HELP_HTML) fprintf(out, "See <a href=#%s>%s</a>\n", s, s);
-        else fprintf(out, "%s see %s\n", toys.which->name, s);
+  if (CFG_TOYBOX_ZHELP)
+    gunzip_mem(zhelp_data, sizeof(zhelp_data), hd = xmalloc(ZHELP_LEN),
+      ZHELP_LEN);
+  else hd = (void *)help_data;
 
-        return;
-      }
+  if (flags & HELP_HEADER)
+    fprintf(out, "Toybox %s"USE_TOYBOX(" multicall binary")"%s\n\n",
+      toybox_version, (CFG_TOYBOX && i) ? " (see toybox --help)"
+      : " (see https://landley.net/toybox)");
+
+  for (;;) {
+    s = (void *)help_data;
+    while (i--) s += strlen(s) + 1;
+    // If it's an alias, restart search for real name
+    if (*s != 255) break;
+    i = toy_find(++s)-toy_list;
+    if ((flags & HELP_SEE) && toy_list[i].flags) {
+      if (flags & HELP_HTML) fprintf(out, "See <a href=#%s>%s</a>\n", s, s);
+      else fprintf(out, "%s see %s\n", toys.which->name, s);
+
+      return;
     }
+  }
 
-    if (!(flags & HELP_USAGE)) fprintf(out, "%s\n", s);
-    else {
-      strstart(&s, "usage: ");
-      for (ss = s; *ss && *ss!='\n'; ss++);
-      fprintf(out, "%.*s\n", (int)(ss-s), s);
-    }
+  if (!(flags & HELP_USAGE)) fprintf(out, "%s\n", s);
+  else {
+    strstart(&s, "usage: ");
+    for (ss = s; *ss && *ss!='\n'; ss++);
+    fprintf(out, "%.*s\n", (int)(ss-s), s);
   }
 }
 
@@ -120,9 +132,10 @@ static void unknown(char *name)
 // Parse --help and --version for (almost) all commands
 void check_help(char **arg)
 {
+  long flags = toys.which->flags;
+
   if (!CFG_TOYBOX_HELP_DASHDASH || !*arg) return;
-  if (!CFG_TOYBOX || toys.which != toy_list)
-    if (toys.which->flags&TOYFLAG_NOHELP) return;
+  if (!CFG_TOYBOX || toys.which!=toy_list) if (flags&TOYFLAG_NOHELP) return;
 
   if (!strcmp(*arg, "--help")) {
     if (CFG_TOYBOX && toys.which == toy_list && arg[1]) {
@@ -134,7 +147,13 @@ void check_help(char **arg)
   }
 
   if (!strcmp(*arg, "--version")) {
-    xprintf("toybox %s\n", toybox_version);
+    // Lie to autoconf when it asks stupid questions, so configure regexes
+    // that look for "GNU sed version %f" greater than some old buggy number
+    // don't fail us for not matching their narrow expectations.
+    *toybuf = 0;
+    if (flags&TOYFLAG_AUTOCONF)
+      sprintf(toybuf, " (is not GNU %s 9.0)", toys.which->name);
+    xprintf("toybox %s%s\n", toybox_version, toybuf);
     xexit();
   }
 }
@@ -154,6 +173,9 @@ void toy_singleinit(struct toy_list *which, char *argv[])
 
   // Setup we only want to do once: skip for multiplexer or NOFORK reentry
   if (!(CFG_TOYBOX && which == toy_list) && !(which->flags & TOYFLAG_NOFORK)) {
+    char *buf = 0;
+    int btype = _IOFBF;
+
     toys.old_umask = umask(0);
     if (!(which->flags & TOYFLAG_UMASK)) umask(toys.old_umask);
 
@@ -164,7 +186,10 @@ void toy_singleinit(struct toy_list *which, char *argv[])
       uselocale(newlocale(LC_CTYPE_MASK, "C.UTF-8", 0) ? :
         newlocale(LC_CTYPE_MASK, "en_US.UTF-8", 0));
 
-    setvbuf(stdout, 0, (which->flags & TOYFLAG_LINEBUF) ? _IOLBF : _IONBF, 0);
+    if (which->flags & TOYFLAG_LINEBUF) btype = _IOLBF;
+    else if (which->flags & TOYFLAG_NOBUF) btype = _IONBF;
+    else buf = xmalloc(4096);
+    setvbuf(stdout, buf, btype, buf ? 4096 : 0);
   }
 }
 
@@ -195,9 +220,6 @@ void toy_init(struct toy_list *which, char *argv[])
     }
   }
 
-  // Free old toys contents (to be reentrant), but leave rebound if any
-  // don't blank old optargs if our new argc lives in the old optargs.
-  if (argv<toys.optargs || argv>toys.optargs+toys.optc) free(toys.optargs);
   memset(&toys, 0, offsetof(struct toy_context, rebound));
   if (oldwhich) memset(&this, 0, sizeof(this));
 
@@ -218,8 +240,12 @@ void toy_exec_which(struct toy_list *which, char *argv[])
   // so convert to integers. (LP64 says sizeof(long)==sizeof(pointer).)
   // Signed typecast so stack growth direction is irrelevant: we're measuring
   // the distance between two pointers on the same stack, hence the labs().
-  if (!CFG_TOYBOX_NORECURSE && toys.stacktop)
+  if (!CFG_TOYBOX_NORECURSE && toys.stacktop) {
+    int i;
+
     if (labs((long)toys.stacktop-(long)&which)>24000) return;
+    for (i = 0; i<NSIG; i++) signal(i, SIG_DFL);
+  }
 
   // Return if we need to re-exec to acquire root via suid bit.
   if (toys.which && (which->flags&TOYFLAG_ROOTONLY) && toys.wasroot) return;
@@ -282,6 +308,7 @@ void toybox_main(void)
 int main(int argc, char *argv[])
 {
   // don't segfault if our environment is crazy
+  // TODO mooted by kernel commit dcd46d897adb7 5.17 kernel Jan 2022
   if (!*argv) return 127;
 
   // Snapshot stack location so we can detect recursion depth later.
@@ -292,9 +319,6 @@ int main(int argc, char *argv[])
 
     toys.stacktop = &stack_start;
   }
-
-  // Android before O had non-default SIGPIPE, 7 years = remove in Sep 2024.
-  if (CFG_TOYBOX_ON_ANDROID) signal(SIGPIPE, SIG_DFL);
 
   if (CFG_TOYBOX) {
     // Call the multiplexer with argv[] as its arguments so it can toy_find()

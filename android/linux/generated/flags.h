@@ -70,6 +70,19 @@
 #undef FOR_ascii
 #endif
 
+// awk   F:v*f*bc
+#undef OPTSTR_awk
+#define OPTSTR_awk "F:v*f*bc"
+#ifdef CLEANUP_awk
+#undef CLEANUP_awk
+#undef FOR_awk
+#undef FLAG_c
+#undef FLAG_b
+#undef FLAG_f
+#undef FLAG_v
+#undef FLAG_F
+#endif
+
 // base32   diw#<0=76[!dw]
 #undef OPTSTR_base32
 #define OPTSTR_base32 "diw#<0=76[!dw]"
@@ -175,6 +188,14 @@
 #ifdef CLEANUP_brctl
 #undef CLEANUP_brctl
 #undef FOR_brctl
+#endif
+
+// break   >1
+#undef OPTSTR_break
+#define OPTSTR_break ">1"
+#ifdef CLEANUP_break
+#undef CLEANUP_break
+#undef FOR_break
 #endif
 
 // bunzip2   cftkv
@@ -301,13 +322,15 @@
 #undef FLAG_m
 #endif
 
-// chsh   s:
+// chsh   >1R:s:a
 #undef OPTSTR_chsh
-#define OPTSTR_chsh "s:"
+#define OPTSTR_chsh ">1R:s:a"
 #ifdef CLEANUP_chsh
 #undef CLEANUP_chsh
 #undef FOR_chsh
+#undef FLAG_a
 #undef FLAG_s
+#undef FLAG_R
 #endif
 
 // chvt   <1>1
@@ -361,17 +384,26 @@
 #undef FLAG_3
 #endif
 
-// count    
+// continue   >1
+#undef OPTSTR_continue
+#define OPTSTR_continue ">1"
+#ifdef CLEANUP_continue
+#undef CLEANUP_continue
+#undef FOR_continue
+#endif
+
+// count   <0>0l
 #undef OPTSTR_count
-#define OPTSTR_count 0
+#define OPTSTR_count "<0>0l"
 #ifdef CLEANUP_count
 #undef CLEANUP_count
 #undef FOR_count
+#undef FLAG_l
 #endif
 
-// cp <1(preserve):;D(parents)RHLPprudaslvnF(remove-destination)fit:T[-HLPd][-niu][+Rr] <1(preserve):;D(parents)RHLPprudaslvnF(remove-destination)fit:T[-HLPd][-niu][+Rr]
+// cp <1(preserve):;D(parents)RHLPprudaslv(verbose)nF(remove-destination)fit:T[-HLPd][-niu][+Rr] <1(preserve):;D(parents)RHLPprudaslv(verbose)nF(remove-destination)fit:T[-HLPd][-niu][+Rr]
 #undef OPTSTR_cp
-#define OPTSTR_cp "<1(preserve):;D(parents)RHLPprudaslvnF(remove-destination)fit:T[-HLPd][-niu][+Rr]"
+#define OPTSTR_cp "<1(preserve):;D(parents)RHLPprudaslv(verbose)nF(remove-destination)fit:T[-HLPd][-niu][+Rr]"
 #ifdef CLEANUP_cp
 #undef CLEANUP_cp
 #undef FOR_cp
@@ -455,6 +487,18 @@
 #undef FLAG_e
 #undef FLAG_u
 #undef FLAG_c
+#endif
+
+// csplit   <2skf:n#
+#undef OPTSTR_csplit
+#define OPTSTR_csplit "<2skf:n#"
+#ifdef CLEANUP_csplit
+#undef CLEANUP_csplit
+#undef FOR_csplit
+#undef FLAG_n
+#undef FLAG_f
+#undef FLAG_k
+#undef FLAG_s
 #endif
 
 // cut b*|c*|f*|F(regex-fields)*|C*|O(output-delimiter):d:sD(allow-duplicates)n[!cbfF] b*|c*|f*|F(regex-fields)*|C*|O(output-delimiter):d:sD(allow-duplicates)n[!cbfF]
@@ -613,12 +657,15 @@
 #undef FOR_demo_utf8towc
 #endif
 
-// devmem   <1>3
+// devmem   <1(no-sync)(no-mmap)f:
 #undef OPTSTR_devmem
-#define OPTSTR_devmem "<1>3"
+#define OPTSTR_devmem "<1(no-sync)(no-mmap)f:"
 #ifdef CLEANUP_devmem
 #undef CLEANUP_devmem
 #undef FOR_devmem
+#undef FLAG_f
+#undef FLAG_no_mmap
+#undef FLAG_no_sync
 #endif
 
 // df   HPkhit*a[-HPh]
@@ -703,9 +750,9 @@
 #undef FLAG_P
 #endif
 
-// diff <2>2(unchanged-line-format):;(old-line-format):;(new-line-format):;(color)(strip-trailing-cr)B(ignore-blank-lines)d(minimal)b(ignore-space-change)ut(expand-tabs)w(ignore-all-space)i(ignore-case)T(initial-tab)s(report-identical-files)q(brief)a(text)S(starting-file):F(show-function-line):;L(label)*N(new-file)r(recursive)U(unified)#<0=3 <2>2(unchanged-line-format):;(old-line-format):;(new-line-format):;(color)(strip-trailing-cr)B(ignore-blank-lines)d(minimal)b(ignore-space-change)ut(expand-tabs)w(ignore-all-space)i(ignore-case)T(initial-tab)s(report-identical-files)q(brief)a(text)S(starting-file):F(show-function-line):;L(label)*N(new-file)r(recursive)U(unified)#<0=3
+// diff <2>2(unchanged-line-format):;(old-line-format):;(no-dereference);(new-line-format):;(color)(strip-trailing-cr)B(ignore-blank-lines)d(minimal)b(ignore-space-change)ut(expand-tabs)w(ignore-all-space)i(ignore-case)T(initial-tab)s(report-identical-files)q(brief)a(text)S(starting-file):F(show-function-line):;L(label)*N(new-file)r(recursive)U(unified)#<0=3 <2>2(unchanged-line-format):;(old-line-format):;(no-dereference);(new-line-format):;(color)(strip-trailing-cr)B(ignore-blank-lines)d(minimal)b(ignore-space-change)ut(expand-tabs)w(ignore-all-space)i(ignore-case)T(initial-tab)s(report-identical-files)q(brief)a(text)S(starting-file):F(show-function-line):;L(label)*N(new-file)r(recursive)U(unified)#<0=3
 #undef OPTSTR_diff
-#define OPTSTR_diff "<2>2(unchanged-line-format):;(old-line-format):;(new-line-format):;(color)(strip-trailing-cr)B(ignore-blank-lines)d(minimal)b(ignore-space-change)ut(expand-tabs)w(ignore-all-space)i(ignore-case)T(initial-tab)s(report-identical-files)q(brief)a(text)S(starting-file):F(show-function-line):;L(label)*N(new-file)r(recursive)U(unified)#<0=3"
+#define OPTSTR_diff "<2>2(unchanged-line-format):;(old-line-format):;(no-dereference);(new-line-format):;(color)(strip-trailing-cr)B(ignore-blank-lines)d(minimal)b(ignore-space-change)ut(expand-tabs)w(ignore-all-space)i(ignore-case)T(initial-tab)s(report-identical-files)q(brief)a(text)S(starting-file):F(show-function-line):;L(label)*N(new-file)r(recursive)U(unified)#<0=3"
 #ifdef CLEANUP_diff
 #undef CLEANUP_diff
 #undef FOR_diff
@@ -729,6 +776,7 @@
 #undef FLAG_strip_trailing_cr
 #undef FLAG_color
 #undef FLAG_new_line_format
+#undef FLAG_no_dereference
 #undef FLAG_old_line_format
 #undef FLAG_unchanged_line_format
 #endif
@@ -741,9 +789,9 @@
 #undef FOR_dirname
 #endif
 
-// dmesg   w(follow)CSTtrs#<1n#c[!Ttr][!Cc][!Sw]
+// dmesg   w(follow)W(follow-new)CSTtrs#<1n#c[!Ttr][!Cc][!SWw]
 #undef OPTSTR_dmesg
-#define OPTSTR_dmesg "w(follow)CSTtrs#<1n#c[!Ttr][!Cc][!Sw]"
+#define OPTSTR_dmesg "w(follow)W(follow-new)CSTtrs#<1n#c[!Ttr][!Cc][!SWw]"
 #ifdef CLEANUP_dmesg
 #undef CLEANUP_dmesg
 #undef FOR_dmesg
@@ -755,6 +803,7 @@
 #undef FLAG_T
 #undef FLAG_S
 #undef FLAG_C
+#undef FLAG_W
 #undef FLAG_w
 #endif
 
@@ -828,15 +877,16 @@
 #undef FLAG_s
 #endif
 
-// env ^i0u* ^i0u*
+// env ^e:i0u* ^e:i0u*
 #undef OPTSTR_env
-#define OPTSTR_env "^i0u*"
+#define OPTSTR_env "^e:i0u*"
 #ifdef CLEANUP_env
 #undef CLEANUP_env
 #undef FOR_env
 #undef FLAG_u
 #undef FLAG_0
 #undef FLAG_i
+#undef FLAG_e
 #endif
 
 // eval    
@@ -978,14 +1028,13 @@
 #undef FLAG_w
 #endif
 
-// fold   bsuw#<1
+// fold   bsw#<1=80
 #undef OPTSTR_fold
-#define OPTSTR_fold "bsuw#<1"
+#define OPTSTR_fold "bsw#<1=80"
 #ifdef CLEANUP_fold
 #undef CLEANUP_fold
 #undef FOR_fold
 #undef FLAG_w
-#undef FLAG_u
 #undef FLAG_s
 #undef FLAG_b
 #endif
@@ -1262,19 +1311,20 @@
 #undef FLAG_line_buffered
 #endif
 
-// groupadd   <1>2g#<0S
+// groupadd   <1>2R:g#<0>2147483647S
 #undef OPTSTR_groupadd
-#define OPTSTR_groupadd "<1>2g#<0S"
+#define OPTSTR_groupadd "<1>2R:g#<0>2147483647S"
 #ifdef CLEANUP_groupadd
 #undef CLEANUP_groupadd
 #undef FOR_groupadd
 #undef FLAG_S
 #undef FLAG_g
+#undef FLAG_R
 #endif
 
-// groupdel   <1>2
+// groupdel   <1>2?
 #undef OPTSTR_groupdel
-#define OPTSTR_groupdel "<1>2"
+#define OPTSTR_groupdel "<1>2?"
 #ifdef CLEANUP_groupdel
 #undef CLEANUP_groupdel
 #undef FOR_groupdel
@@ -1711,12 +1761,13 @@
 #undef FLAG_o
 #endif
 
-// klogd   c#<1>8n
+// klogd   c#<1>8ns
 #undef OPTSTR_klogd
-#define OPTSTR_klogd "c#<1>8n"
+#define OPTSTR_klogd "c#<1>8ns"
 #ifdef CLEANUP_klogd
 #undef CLEANUP_klogd
 #undef FOR_klogd
+#undef FLAG_s
 #undef FLAG_n
 #undef FLAG_c
 #endif
@@ -1778,14 +1829,15 @@
 #undef FOR_local
 #endif
 
-// log   p:t:
+// log   b:p:t:
 #undef OPTSTR_log
-#define OPTSTR_log "p:t:"
+#define OPTSTR_log "b:p:t:"
 #ifdef CLEANUP_log
 #undef CLEANUP_log
 #undef FOR_log
 #undef FLAG_t
 #undef FLAG_p
+#undef FLAG_b
 #endif
 
 // logger   t:p:s
@@ -1925,9 +1977,9 @@
 #undef FLAG_l
 #endif
 
-// lspci   emkn@x@i:
+// lspci   eDmkn@x@i:
 #undef OPTSTR_lspci
-#define OPTSTR_lspci "emkn@x@i:"
+#define OPTSTR_lspci "eDmkn@x@i:"
 #ifdef CLEANUP_lspci
 #undef CLEANUP_lspci
 #undef FOR_lspci
@@ -1936,6 +1988,7 @@
 #undef FLAG_n
 #undef FLAG_k
 #undef FLAG_m
+#undef FLAG_D
 #undef FLAG_e
 #endif
 
@@ -1997,9 +2050,18 @@
 #undef FLAG_s
 #endif
 
-// microcom <1>1s#=115200X <1>1s#=115200X
+// memeater   <1>1M
+#undef OPTSTR_memeater
+#define OPTSTR_memeater "<1>1M"
+#ifdef CLEANUP_memeater
+#undef CLEANUP_memeater
+#undef FOR_memeater
+#undef FLAG_M
+#endif
+
+// microcom <1>1s#X <1>1s#X
 #undef OPTSTR_microcom
-#define OPTSTR_microcom "<1>1s#=115200X"
+#define OPTSTR_microcom "<1>1s#X"
 #ifdef CLEANUP_microcom
 #undef CLEANUP_microcom
 #undef FOR_microcom
@@ -2029,22 +2091,6 @@
 #undef FLAG_p
 #undef FLAG_v
 #undef FLAG_Z
-#endif
-
-// mke2fs   <1>2g:Fnqm#N#i#b#
-#undef OPTSTR_mke2fs
-#define OPTSTR_mke2fs "<1>2g:Fnqm#N#i#b#"
-#ifdef CLEANUP_mke2fs
-#undef CLEANUP_mke2fs
-#undef FOR_mke2fs
-#undef FLAG_b
-#undef FLAG_i
-#undef FLAG_N
-#undef FLAG_m
-#undef FLAG_q
-#undef FLAG_n
-#undef FLAG_F
-#undef FLAG_g
 #endif
 
 // mkfifo   <1Z:m:
@@ -2138,7 +2184,7 @@
 #undef FOR_more
 #endif
 
-// mount   ?RO:afnrvwt:o*[-rw]
+// mount ?RO:afnrvwt:o*[-rw] ?RO:afnrvwt:o*[-rw]
 #undef OPTSTR_mount
 #define OPTSTR_mount "?RO:afnrvwt:o*[-rw]"
 #ifdef CLEANUP_mount
@@ -2167,9 +2213,9 @@
 #undef FLAG_q
 #endif
 
-// mv <1v(verbose)nF(remove-destination)fit:T[-ni] <1v(verbose)nF(remove-destination)fit:T[-ni]
+// mv <1x(swap)v(verbose)nF(remove-destination)fit:T[-ni] <1x(swap)v(verbose)nF(remove-destination)fit:T[-ni]
 #undef OPTSTR_mv
-#define OPTSTR_mv "<1v(verbose)nF(remove-destination)fit:T[-ni]"
+#define OPTSTR_mv "<1x(swap)v(verbose)nF(remove-destination)fit:T[-ni]"
 #ifdef CLEANUP_mv
 #undef CLEANUP_mv
 #undef FOR_mv
@@ -2180,6 +2226,7 @@
 #undef FLAG_F
 #undef FLAG_n
 #undef FLAG_v
+#undef FLAG_x
 #endif
 
 // nbd_client   <3>3b#<1>4294967295=4096ns
@@ -2202,12 +2249,13 @@
 #undef FLAG_r
 #endif
 
-// netcat   ^tElLw#<1W#<1p#<1>65535q#<1s:f:46uUn[!tlL][!Lw][!Lu][!46U]
+// netcat   ^tElLw#<1W#<1p#<1>65535q#<1O:o:s:f:46uUnz[!tlL][!Lw][!Lu][!46U][!oO]
 #undef OPTSTR_netcat
-#define OPTSTR_netcat "^tElLw#<1W#<1p#<1>65535q#<1s:f:46uUn[!tlL][!Lw][!Lu][!46U]"
+#define OPTSTR_netcat "^tElLw#<1W#<1p#<1>65535q#<1O:o:s:f:46uUnz[!tlL][!Lw][!Lu][!46U][!oO]"
 #ifdef CLEANUP_netcat
 #undef CLEANUP_netcat
 #undef FOR_netcat
+#undef FLAG_z
 #undef FLAG_n
 #undef FLAG_U
 #undef FLAG_u
@@ -2215,6 +2263,8 @@
 #undef FLAG_4
 #undef FLAG_f
 #undef FLAG_s
+#undef FLAG_o
+#undef FLAG_O
 #undef FLAG_q
 #undef FLAG_p
 #undef FLAG_W
@@ -2274,6 +2324,14 @@
 #ifdef CLEANUP_nohup
 #undef CLEANUP_nohup
 #undef FOR_nohup
+#endif
+
+// nologin    
+#undef OPTSTR_nologin
+#define OPTSTR_nologin 0
+#ifdef CLEANUP_nologin
+#undef CLEANUP_nologin
+#undef FOR_nologin
 #endif
 
 // nproc (all) (all)
@@ -2397,9 +2455,9 @@
 #undef FLAG_no_backup_if_mismatch
 #endif
 
-// pgrep ?cld:u*U*t*s*P*g*G*fnovxL:[-no] ?cld:u*U*t*s*P*g*G*fnovxL:[-no]
+// pgrep acld:u*U*t*s*P*g*G*fnovxL:[-no] acld:u*U*t*s*P*g*G*fnovxL:[-no]
 #undef OPTSTR_pgrep
-#define OPTSTR_pgrep "?cld:u*U*t*s*P*g*G*fnovxL:[-no]"
+#define OPTSTR_pgrep "acld:u*U*t*s*P*g*G*fnovxL:[-no]"
 #ifdef CLEANUP_pgrep
 #undef CLEANUP_pgrep
 #undef FOR_pgrep
@@ -2419,6 +2477,7 @@
 #undef FLAG_d
 #undef FLAG_l
 #undef FLAG_c
+#undef FLAG_a
 #endif
 
 // pidof   so:x
@@ -2588,9 +2647,9 @@
 #undef FOR_readahead
 #endif
 
-// readelf   <1(dyn-syms)adehlnp:SsWx:
+// readelf   <1(dyn-syms)Aadehlnp:SsWx:
 #undef OPTSTR_readelf
-#define OPTSTR_readelf "<1(dyn-syms)adehlnp:SsWx:"
+#define OPTSTR_readelf "<1(dyn-syms)Aadehlnp:SsWx:"
 #ifdef CLEANUP_readelf
 #undef CLEANUP_readelf
 #undef FOR_readelf
@@ -2605,6 +2664,7 @@
 #undef FLAG_e
 #undef FLAG_d
 #undef FLAG_a
+#undef FLAG_A
 #undef FLAG_dyn_syms
 #endif
 
@@ -2683,6 +2743,14 @@
 #undef FLAG_n
 #undef FLAG_F
 #undef FLAG_D
+#endif
+
+// return   >1
+#undef OPTSTR_return
+#define OPTSTR_return ">1"
+#ifdef CLEANUP_return
+#undef CLEANUP_return
+#undef FOR_return
 #endif
 
 // rev    
@@ -2837,9 +2905,9 @@
 #undef FLAG_h
 #endif
 
-// setsid ^<1wcd[!dc] ^<1wcd[!dc]
+// setsid ^<1wc@d[!dc] ^<1wc@d[!dc]
 #undef OPTSTR_setsid
-#define OPTSTR_setsid "^<1wcd[!dc]"
+#define OPTSTR_setsid "^<1wc@d[!dc]"
 #ifdef CLEANUP_setsid
 #undef CLEANUP_setsid
 #undef FOR_setsid
@@ -3181,9 +3249,9 @@
 #undef FLAG_f
 #endif
 
-// tar &(one-file-system)(no-ignore-case)(ignore-case)(no-anchored)(anchored)(no-wildcards)(wildcards)(no-wildcards-match-slash)(wildcards-match-slash)(show-transformed-names)(selinux)(restrict)(full-time)(no-recursion)(null)(numeric-owner)(no-same-permissions)(overwrite)(exclude)*(sort);:(mode):(mtime):(group):(owner):(to-command):~(strip-components)(strip)#~(transform)(xform)*o(no-same-owner)p(same-permissions)k(keep-old)c(create)|h(dereference)x(extract)|t(list)|v(verbose)J(xz)j(bzip2)z(gzip)S(sparse)O(to-stdout)P(absolute-names)m(touch)X(exclude-from)*T(files-from)*I(use-compress-program):C(directory):f(file):as[!txc][!jzJa] &(one-file-system)(no-ignore-case)(ignore-case)(no-anchored)(anchored)(no-wildcards)(wildcards)(no-wildcards-match-slash)(wildcards-match-slash)(show-transformed-names)(selinux)(restrict)(full-time)(no-recursion)(null)(numeric-owner)(no-same-permissions)(overwrite)(exclude)*(sort);:(mode):(mtime):(group):(owner):(to-command):~(strip-components)(strip)#~(transform)(xform)*o(no-same-owner)p(same-permissions)k(keep-old)c(create)|h(dereference)x(extract)|t(list)|v(verbose)J(xz)j(bzip2)z(gzip)S(sparse)O(to-stdout)P(absolute-names)m(touch)X(exclude-from)*T(files-from)*I(use-compress-program):C(directory):f(file):as[!txc][!jzJa]
+// tar &(one-file-system)(no-ignore-case)(ignore-case)(no-anchored)(anchored)(no-wildcards)(wildcards)(no-wildcards-match-slash)(wildcards-match-slash)(show-transformed-names)(selinux)(restrict)(full-time)(no-recursion)(null)(numeric-owner)(no-same-permissions)(overwrite)(exclude)*(sort);:(mode):(mtime):(group):(owner):(to-command):~(strip-components)(strip)#~(transform)(xform)*Z(zstd)o(no-same-owner)p(same-permissions)k(keep-old)c(create)|h(dereference)x(extract)|t(list)|v(verbose)J(xz)j(bzip2)z(gzip)S(sparse)O(to-stdout)P(absolute-names)m(touch)X(exclude-from)*T(files-from)*I(use-compress-program):C(directory):f(file):as[!txc][!jzJa] &(one-file-system)(no-ignore-case)(ignore-case)(no-anchored)(anchored)(no-wildcards)(wildcards)(no-wildcards-match-slash)(wildcards-match-slash)(show-transformed-names)(selinux)(restrict)(full-time)(no-recursion)(null)(numeric-owner)(no-same-permissions)(overwrite)(exclude)*(sort);:(mode):(mtime):(group):(owner):(to-command):~(strip-components)(strip)#~(transform)(xform)*Z(zstd)o(no-same-owner)p(same-permissions)k(keep-old)c(create)|h(dereference)x(extract)|t(list)|v(verbose)J(xz)j(bzip2)z(gzip)S(sparse)O(to-stdout)P(absolute-names)m(touch)X(exclude-from)*T(files-from)*I(use-compress-program):C(directory):f(file):as[!txc][!jzJa]
 #undef OPTSTR_tar
-#define OPTSTR_tar "&(one-file-system)(no-ignore-case)(ignore-case)(no-anchored)(anchored)(no-wildcards)(wildcards)(no-wildcards-match-slash)(wildcards-match-slash)(show-transformed-names)(selinux)(restrict)(full-time)(no-recursion)(null)(numeric-owner)(no-same-permissions)(overwrite)(exclude)*(sort);:(mode):(mtime):(group):(owner):(to-command):~(strip-components)(strip)#~(transform)(xform)*o(no-same-owner)p(same-permissions)k(keep-old)c(create)|h(dereference)x(extract)|t(list)|v(verbose)J(xz)j(bzip2)z(gzip)S(sparse)O(to-stdout)P(absolute-names)m(touch)X(exclude-from)*T(files-from)*I(use-compress-program):C(directory):f(file):as[!txc][!jzJa]"
+#define OPTSTR_tar "&(one-file-system)(no-ignore-case)(ignore-case)(no-anchored)(anchored)(no-wildcards)(wildcards)(no-wildcards-match-slash)(wildcards-match-slash)(show-transformed-names)(selinux)(restrict)(full-time)(no-recursion)(null)(numeric-owner)(no-same-permissions)(overwrite)(exclude)*(sort);:(mode):(mtime):(group):(owner):(to-command):~(strip-components)(strip)#~(transform)(xform)*Z(zstd)o(no-same-owner)p(same-permissions)k(keep-old)c(create)|h(dereference)x(extract)|t(list)|v(verbose)J(xz)j(bzip2)z(gzip)S(sparse)O(to-stdout)P(absolute-names)m(touch)X(exclude-from)*T(files-from)*I(use-compress-program):C(directory):f(file):as[!txc][!jzJa]"
 #ifdef CLEANUP_tar
 #undef CLEANUP_tar
 #undef FOR_tar
@@ -3209,6 +3277,7 @@
 #undef FLAG_k
 #undef FLAG_p
 #undef FLAG_o
+#undef FLAG_Z
 #undef FLAG_xform
 #undef FLAG_strip
 #undef FLAG_to_command
@@ -3401,13 +3470,14 @@
 #undef FOR_toybox
 #endif
 
-// tr ^>2<1Ccsd[+cC] ^>2<1Ccsd[+cC]
+// tr ^<1>2Ccstd[+cC] ^<1>2Ccstd[+cC]
 #undef OPTSTR_tr
-#define OPTSTR_tr "^>2<1Ccsd[+cC]"
+#define OPTSTR_tr "^<1>2Ccstd[+cC]"
 #ifdef CLEANUP_tr
 #undef CLEANUP_tr
 #undef FOR_tr
 #undef FLAG_d
+#undef FLAG_t
 #undef FLAG_s
 #undef FLAG_c
 #undef FLAG_C
@@ -3441,6 +3511,16 @@
 #undef FLAG_i
 #endif
 
+// trap   lp
+#undef OPTSTR_trap
+#define OPTSTR_trap "lp"
+#ifdef CLEANUP_trap
+#undef CLEANUP_trap
+#undef FOR_trap
+#undef FLAG_p
+#undef FLAG_l
+#endif
+
 // true    
 #undef OPTSTR_true
 #define OPTSTR_true 0
@@ -3457,6 +3537,25 @@
 #undef FOR_truncate
 #undef FLAG_c
 #undef FLAG_s
+#endif
+
+// ts   ims
+#undef OPTSTR_ts
+#define OPTSTR_ts "ims"
+#ifdef CLEANUP_ts
+#undef CLEANUP_ts
+#undef FOR_ts
+#undef FLAG_s
+#undef FLAG_m
+#undef FLAG_i
+#endif
+
+// tsort   >1
+#undef OPTSTR_tsort
+#define OPTSTR_tsort ">1"
+#ifdef CLEANUP_tsort
+#undef CLEANUP_tsort
+#undef FOR_tsort
 #endif
 
 // tty   s
@@ -3521,7 +3620,7 @@
 #undef FLAG_P
 #endif
 
-// umount   cndDflrat*v[!na]
+// umount cndDflrat*v[!na] cndDflrat*v[!na]
 #undef OPTSTR_umount
 #define OPTSTR_umount "cndDflrat*v[!na]"
 #ifdef CLEANUP_umount
@@ -3606,7 +3705,7 @@
 #undef FLAG_f
 #endif
 
-// unshare   <1^a(all)f(fork)r(map-root-user)C(cgroup):; i(ipc):; m(mount):; n(net):; p(pid):; u(uts):; U(user):; 
+// unshare <1^a(all)f(fork)r(map-root-user)C(cgroup):; i(ipc):; m(mount):; n(net):; p(pid):; u(uts):; U(user):;  <1^a(all)f(fork)r(map-root-user)C(cgroup):; i(ipc):; m(mount):; n(net):; p(pid):; u(uts):; U(user):; 
 #undef OPTSTR_unshare
 #define OPTSTR_unshare "<1^a(all)f(fork)r(map-root-user)C(cgroup):; i(ipc):; m(mount):; n(net):; p(pid):; u(uts):; U(user):; "
 #ifdef CLEANUP_unshare
@@ -3702,12 +3801,13 @@
 #undef FOR_vconfig
 #endif
 
-// vi   >1s:
+// vi   >1s:c:
 #undef OPTSTR_vi
-#define OPTSTR_vi ">1s:"
+#define OPTSTR_vi ">1s:c:"
 #ifdef CLEANUP_vi
 #undef CLEANUP_vi
 #undef FOR_vi
+#undef FLAG_c
 #undef FLAG_s
 #endif
 
@@ -3761,16 +3861,17 @@
 #undef FLAG_F
 #endif
 
-// wc mcwl mcwl
+// wc Lcmwl Lcmwl
 #undef OPTSTR_wc
-#define OPTSTR_wc "mcwl"
+#define OPTSTR_wc "Lcmwl"
 #ifdef CLEANUP_wc
 #undef CLEANUP_wc
 #undef FOR_wc
 #undef FLAG_l
 #undef FLAG_w
-#undef FLAG_c
 #undef FLAG_m
+#undef FLAG_c
+#undef FLAG_L
 #endif
 
 // wget   <1>1(max-redirect)#<0=20d(debug)O(output-document):p(post-data):
@@ -3935,6 +4036,18 @@
 #endif
 #endif
 
+#ifdef FOR_awk
+#define CLEANUP_awk
+#ifndef TT
+#define TT this.awk
+#endif
+#define FLAG_c (FORCED_FLAG<<0)
+#define FLAG_b (FORCED_FLAG<<1)
+#define FLAG_f (FORCED_FLAG<<2)
+#define FLAG_v (FORCED_FLAG<<3)
+#define FLAG_F (FORCED_FLAG<<4)
+#endif
+
 #ifdef FOR_base32
 #define CLEANUP_base32
 #ifndef TT
@@ -4030,6 +4143,13 @@
 #define CLEANUP_brctl
 #ifndef TT
 #define TT this.brctl
+#endif
+#endif
+
+#ifdef FOR_break
+#define CLEANUP_break
+#ifndef TT
+#define TT this.break
 #endif
 #endif
 
@@ -4151,7 +4271,9 @@
 #ifndef TT
 #define TT this.chsh
 #endif
-#define FLAG_s (FORCED_FLAG<<0)
+#define FLAG_a (FORCED_FLAG<<0)
+#define FLAG_s (FORCED_FLAG<<1)
+#define FLAG_R (FORCED_FLAG<<2)
 #endif
 
 #ifdef FOR_chvt
@@ -4200,11 +4322,19 @@
 #define FLAG_3 (1LL<<2)
 #endif
 
+#ifdef FOR_continue
+#define CLEANUP_continue
+#ifndef TT
+#define TT this.continue
+#endif
+#endif
+
 #ifdef FOR_count
 #define CLEANUP_count
 #ifndef TT
 #define TT this.count
 #endif
+#define FLAG_l (FORCED_FLAG<<0)
 #endif
 
 #ifdef FOR_cp
@@ -4288,6 +4418,17 @@
 #define FLAG_e (FORCED_FLAG<<2)
 #define FLAG_u (FORCED_FLAG<<3)
 #define FLAG_c (FORCED_FLAG<<4)
+#endif
+
+#ifdef FOR_csplit
+#define CLEANUP_csplit
+#ifndef TT
+#define TT this.csplit
+#endif
+#define FLAG_n (FORCED_FLAG<<0)
+#define FLAG_f (FORCED_FLAG<<1)
+#define FLAG_k (FORCED_FLAG<<2)
+#define FLAG_s (FORCED_FLAG<<3)
 #endif
 
 #ifdef FOR_cut
@@ -4442,6 +4583,9 @@
 #ifndef TT
 #define TT this.devmem
 #endif
+#define FLAG_f (FORCED_FLAG<<0)
+#define FLAG_no_mmap (FORCED_FLAG<<1)
+#define FLAG_no_sync (FORCED_FLAG<<2)
 #endif
 
 #ifdef FOR_df
@@ -4547,8 +4691,9 @@
 #define FLAG_strip_trailing_cr (1LL<<17)
 #define FLAG_color (1LL<<18)
 #define FLAG_new_line_format (1LL<<19)
-#define FLAG_old_line_format (1LL<<20)
-#define FLAG_unchanged_line_format (1LL<<21)
+#define FLAG_no_dereference (1LL<<20)
+#define FLAG_old_line_format (1LL<<21)
+#define FLAG_unchanged_line_format (1LL<<22)
 #endif
 
 #ifdef FOR_dirname
@@ -4571,7 +4716,8 @@
 #define FLAG_T (FORCED_FLAG<<5)
 #define FLAG_S (FORCED_FLAG<<6)
 #define FLAG_C (FORCED_FLAG<<7)
-#define FLAG_w (FORCED_FLAG<<8)
+#define FLAG_W (FORCED_FLAG<<8)
+#define FLAG_w (FORCED_FLAG<<9)
 #endif
 
 #ifdef FOR_dnsdomainname
@@ -4646,6 +4792,7 @@
 #define FLAG_u (1LL<<0)
 #define FLAG_0 (1LL<<1)
 #define FLAG_i (1LL<<2)
+#define FLAG_e (1LL<<3)
 #endif
 
 #ifdef FOR_eval
@@ -4779,9 +4926,8 @@
 #define TT this.fold
 #endif
 #define FLAG_w (FORCED_FLAG<<0)
-#define FLAG_u (FORCED_FLAG<<1)
-#define FLAG_s (FORCED_FLAG<<2)
-#define FLAG_b (FORCED_FLAG<<3)
+#define FLAG_s (FORCED_FLAG<<1)
+#define FLAG_b (FORCED_FLAG<<2)
 #endif
 
 #ifdef FOR_free
@@ -5040,6 +5186,7 @@
 #endif
 #define FLAG_S (FORCED_FLAG<<0)
 #define FLAG_g (FORCED_FLAG<<1)
+#define FLAG_R (FORCED_FLAG<<2)
 #endif
 
 #ifdef FOR_groupdel
@@ -5450,8 +5597,9 @@
 #ifndef TT
 #define TT this.klogd
 #endif
-#define FLAG_n (FORCED_FLAG<<0)
-#define FLAG_c (FORCED_FLAG<<1)
+#define FLAG_s (FORCED_FLAG<<0)
+#define FLAG_n (FORCED_FLAG<<1)
+#define FLAG_c (FORCED_FLAG<<2)
 #endif
 
 #ifdef FOR_last
@@ -5512,6 +5660,7 @@
 #endif
 #define FLAG_t (FORCED_FLAG<<0)
 #define FLAG_p (FORCED_FLAG<<1)
+#define FLAG_b (FORCED_FLAG<<2)
 #endif
 
 #ifdef FOR_logger
@@ -5652,7 +5801,8 @@
 #define FLAG_n (FORCED_FLAG<<2)
 #define FLAG_k (FORCED_FLAG<<3)
 #define FLAG_m (FORCED_FLAG<<4)
-#define FLAG_e (FORCED_FLAG<<5)
+#define FLAG_D (FORCED_FLAG<<5)
+#define FLAG_e (FORCED_FLAG<<6)
 #endif
 
 #ifdef FOR_lsusb
@@ -5707,6 +5857,14 @@
 #define FLAG_s (FORCED_FLAG<<0)
 #endif
 
+#ifdef FOR_memeater
+#define CLEANUP_memeater
+#ifndef TT
+#define TT this.memeater
+#endif
+#define FLAG_M (FORCED_FLAG<<0)
+#endif
+
 #ifdef FOR_microcom
 #define CLEANUP_microcom
 #ifndef TT
@@ -5736,21 +5894,6 @@
 #define FLAG_p (1LL<<1)
 #define FLAG_v (1LL<<2)
 #define FLAG_Z (FORCED_FLAG<<3)
-#endif
-
-#ifdef FOR_mke2fs
-#define CLEANUP_mke2fs
-#ifndef TT
-#define TT this.mke2fs
-#endif
-#define FLAG_b (FORCED_FLAG<<0)
-#define FLAG_i (FORCED_FLAG<<1)
-#define FLAG_N (FORCED_FLAG<<2)
-#define FLAG_m (FORCED_FLAG<<3)
-#define FLAG_q (FORCED_FLAG<<4)
-#define FLAG_n (FORCED_FLAG<<5)
-#define FLAG_F (FORCED_FLAG<<6)
-#define FLAG_g (FORCED_FLAG<<7)
 #endif
 
 #ifdef FOR_mkfifo
@@ -5841,16 +5984,16 @@
 #ifndef TT
 #define TT this.mount
 #endif
-#define FLAG_o (FORCED_FLAG<<0)
-#define FLAG_t (FORCED_FLAG<<1)
-#define FLAG_w (FORCED_FLAG<<2)
-#define FLAG_v (FORCED_FLAG<<3)
-#define FLAG_r (FORCED_FLAG<<4)
-#define FLAG_n (FORCED_FLAG<<5)
-#define FLAG_f (FORCED_FLAG<<6)
-#define FLAG_a (FORCED_FLAG<<7)
-#define FLAG_O (FORCED_FLAG<<8)
-#define FLAG_R (FORCED_FLAG<<9)
+#define FLAG_o (1LL<<0)
+#define FLAG_t (1LL<<1)
+#define FLAG_w (1LL<<2)
+#define FLAG_v (1LL<<3)
+#define FLAG_r (1LL<<4)
+#define FLAG_n (1LL<<5)
+#define FLAG_f (1LL<<6)
+#define FLAG_a (1LL<<7)
+#define FLAG_O (1LL<<8)
+#define FLAG_R (1LL<<9)
 #endif
 
 #ifdef FOR_mountpoint
@@ -5875,6 +6018,7 @@
 #define FLAG_F (1LL<<4)
 #define FLAG_n (1LL<<5)
 #define FLAG_v (1LL<<6)
+#define FLAG_x (1LL<<7)
 #endif
 
 #ifdef FOR_nbd_client
@@ -5900,21 +6044,24 @@
 #ifndef TT
 #define TT this.netcat
 #endif
-#define FLAG_n (FORCED_FLAG<<0)
-#define FLAG_U (FORCED_FLAG<<1)
-#define FLAG_u (FORCED_FLAG<<2)
-#define FLAG_6 (FORCED_FLAG<<3)
-#define FLAG_4 (FORCED_FLAG<<4)
-#define FLAG_f (FORCED_FLAG<<5)
-#define FLAG_s (FORCED_FLAG<<6)
-#define FLAG_q (FORCED_FLAG<<7)
-#define FLAG_p (FORCED_FLAG<<8)
-#define FLAG_W (FORCED_FLAG<<9)
-#define FLAG_w (FORCED_FLAG<<10)
-#define FLAG_L (FORCED_FLAG<<11)
-#define FLAG_l (FORCED_FLAG<<12)
-#define FLAG_E (FORCED_FLAG<<13)
-#define FLAG_t (FORCED_FLAG<<14)
+#define FLAG_z (FORCED_FLAG<<0)
+#define FLAG_n (FORCED_FLAG<<1)
+#define FLAG_U (FORCED_FLAG<<2)
+#define FLAG_u (FORCED_FLAG<<3)
+#define FLAG_6 (FORCED_FLAG<<4)
+#define FLAG_4 (FORCED_FLAG<<5)
+#define FLAG_f (FORCED_FLAG<<6)
+#define FLAG_s (FORCED_FLAG<<7)
+#define FLAG_o (FORCED_FLAG<<8)
+#define FLAG_O (FORCED_FLAG<<9)
+#define FLAG_q (FORCED_FLAG<<10)
+#define FLAG_p (FORCED_FLAG<<11)
+#define FLAG_W (FORCED_FLAG<<12)
+#define FLAG_w (FORCED_FLAG<<13)
+#define FLAG_L (FORCED_FLAG<<14)
+#define FLAG_l (FORCED_FLAG<<15)
+#define FLAG_E (FORCED_FLAG<<16)
+#define FLAG_t (FORCED_FLAG<<17)
 #endif
 
 #ifdef FOR_netstat
@@ -5961,6 +6108,13 @@
 #define CLEANUP_nohup
 #ifndef TT
 #define TT this.nohup
+#endif
+#endif
+
+#ifdef FOR_nologin
+#define CLEANUP_nologin
+#ifndef TT
+#define TT this.nologin
 #endif
 #endif
 
@@ -6097,6 +6251,7 @@
 #define FLAG_d (1LL<<13)
 #define FLAG_l (1LL<<14)
 #define FLAG_c (1LL<<15)
+#define FLAG_a (1LL<<16)
 #endif
 
 #ifdef FOR_pidof
@@ -6270,7 +6425,8 @@
 #define FLAG_e (FORCED_FLAG<<8)
 #define FLAG_d (FORCED_FLAG<<9)
 #define FLAG_a (FORCED_FLAG<<10)
-#define FLAG_dyn_syms (FORCED_FLAG<<11)
+#define FLAG_A (FORCED_FLAG<<11)
+#define FLAG_dyn_syms (FORCED_FLAG<<12)
 #endif
 
 #ifdef FOR_readlink
@@ -6342,6 +6498,13 @@
 #define FLAG_n (FORCED_FLAG<<3)
 #define FLAG_F (FORCED_FLAG<<4)
 #define FLAG_D (FORCED_FLAG<<5)
+#endif
+
+#ifdef FOR_return
+#define CLEANUP_return
+#ifndef TT
+#define TT this.return
+#endif
 #endif
 
 #ifdef FOR_rev
@@ -6826,33 +6989,34 @@
 #define FLAG_k (1LL<<19)
 #define FLAG_p (1LL<<20)
 #define FLAG_o (1LL<<21)
-#define FLAG_xform (1LL<<22)
-#define FLAG_strip (1LL<<23)
-#define FLAG_to_command (1LL<<24)
-#define FLAG_owner (1LL<<25)
-#define FLAG_group (1LL<<26)
-#define FLAG_mtime (1LL<<27)
-#define FLAG_mode (1LL<<28)
-#define FLAG_sort (1LL<<29)
-#define FLAG_exclude (1LL<<30)
-#define FLAG_overwrite (1LL<<31)
-#define FLAG_no_same_permissions (1LL<<32)
-#define FLAG_numeric_owner (1LL<<33)
-#define FLAG_null (1LL<<34)
-#define FLAG_no_recursion (1LL<<35)
-#define FLAG_full_time (1LL<<36)
-#define FLAG_restrict (1LL<<37)
-#define FLAG_selinux (1LL<<38)
-#define FLAG_show_transformed_names (1LL<<39)
-#define FLAG_wildcards_match_slash (1LL<<40)
-#define FLAG_no_wildcards_match_slash (1LL<<41)
-#define FLAG_wildcards (1LL<<42)
-#define FLAG_no_wildcards (1LL<<43)
-#define FLAG_anchored (1LL<<44)
-#define FLAG_no_anchored (1LL<<45)
-#define FLAG_ignore_case (1LL<<46)
-#define FLAG_no_ignore_case (1LL<<47)
-#define FLAG_one_file_system (1LL<<48)
+#define FLAG_Z (1LL<<22)
+#define FLAG_xform (1LL<<23)
+#define FLAG_strip (1LL<<24)
+#define FLAG_to_command (1LL<<25)
+#define FLAG_owner (1LL<<26)
+#define FLAG_group (1LL<<27)
+#define FLAG_mtime (1LL<<28)
+#define FLAG_mode (1LL<<29)
+#define FLAG_sort (1LL<<30)
+#define FLAG_exclude (1LL<<31)
+#define FLAG_overwrite (1LL<<32)
+#define FLAG_no_same_permissions (1LL<<33)
+#define FLAG_numeric_owner (1LL<<34)
+#define FLAG_null (1LL<<35)
+#define FLAG_no_recursion (1LL<<36)
+#define FLAG_full_time (1LL<<37)
+#define FLAG_restrict (1LL<<38)
+#define FLAG_selinux (1LL<<39)
+#define FLAG_show_transformed_names (1LL<<40)
+#define FLAG_wildcards_match_slash (1LL<<41)
+#define FLAG_no_wildcards_match_slash (1LL<<42)
+#define FLAG_wildcards (1LL<<43)
+#define FLAG_no_wildcards (1LL<<44)
+#define FLAG_anchored (1LL<<45)
+#define FLAG_no_anchored (1LL<<46)
+#define FLAG_ignore_case (1LL<<47)
+#define FLAG_no_ignore_case (1LL<<48)
+#define FLAG_one_file_system (1LL<<49)
 #endif
 
 #ifdef FOR_taskset
@@ -7011,9 +7175,10 @@
 #define TT this.tr
 #endif
 #define FLAG_d (1LL<<0)
-#define FLAG_s (1LL<<1)
-#define FLAG_c (1LL<<2)
-#define FLAG_C (1LL<<3)
+#define FLAG_t (1LL<<1)
+#define FLAG_s (1LL<<2)
+#define FLAG_c (1LL<<3)
+#define FLAG_C (1LL<<4)
 #endif
 
 #ifdef FOR_traceroute
@@ -7043,6 +7208,15 @@
 #define FLAG_i (FORCED_FLAG<<19)
 #endif
 
+#ifdef FOR_trap
+#define CLEANUP_trap
+#ifndef TT
+#define TT this.trap
+#endif
+#define FLAG_p (FORCED_FLAG<<0)
+#define FLAG_l (FORCED_FLAG<<1)
+#endif
+
 #ifdef FOR_true
 #define CLEANUP_true
 #ifndef TT
@@ -7057,6 +7231,23 @@
 #endif
 #define FLAG_c (1LL<<0)
 #define FLAG_s (1LL<<1)
+#endif
+
+#ifdef FOR_ts
+#define CLEANUP_ts
+#ifndef TT
+#define TT this.ts
+#endif
+#define FLAG_s (FORCED_FLAG<<0)
+#define FLAG_m (FORCED_FLAG<<1)
+#define FLAG_i (FORCED_FLAG<<2)
+#endif
+
+#ifdef FOR_tsort
+#define CLEANUP_tsort
+#ifndef TT
+#define TT this.tsort
+#endif
 #endif
 
 #ifdef FOR_tty
@@ -7122,16 +7313,16 @@
 #ifndef TT
 #define TT this.umount
 #endif
-#define FLAG_v (FORCED_FLAG<<0)
-#define FLAG_t (FORCED_FLAG<<1)
-#define FLAG_a (FORCED_FLAG<<2)
-#define FLAG_r (FORCED_FLAG<<3)
-#define FLAG_l (FORCED_FLAG<<4)
-#define FLAG_f (FORCED_FLAG<<5)
-#define FLAG_D (FORCED_FLAG<<6)
-#define FLAG_d (FORCED_FLAG<<7)
-#define FLAG_n (FORCED_FLAG<<8)
-#define FLAG_c (FORCED_FLAG<<9)
+#define FLAG_v (1LL<<0)
+#define FLAG_t (1LL<<1)
+#define FLAG_a (1LL<<2)
+#define FLAG_r (1LL<<3)
+#define FLAG_l (1LL<<4)
+#define FLAG_f (1LL<<5)
+#define FLAG_D (1LL<<6)
+#define FLAG_d (1LL<<7)
+#define FLAG_n (1LL<<8)
+#define FLAG_c (1LL<<9)
 #endif
 
 #ifdef FOR_uname
@@ -7200,16 +7391,16 @@
 #ifndef TT
 #define TT this.unshare
 #endif
-#define FLAG_U (FORCED_FLAG<<0)
-#define FLAG_u (FORCED_FLAG<<1)
-#define FLAG_p (FORCED_FLAG<<2)
-#define FLAG_n (FORCED_FLAG<<3)
-#define FLAG_m (FORCED_FLAG<<4)
-#define FLAG_i (FORCED_FLAG<<5)
-#define FLAG_C (FORCED_FLAG<<6)
-#define FLAG_r (FORCED_FLAG<<7)
-#define FLAG_f (FORCED_FLAG<<8)
-#define FLAG_a (FORCED_FLAG<<9)
+#define FLAG_U (1LL<<0)
+#define FLAG_u (1LL<<1)
+#define FLAG_p (1LL<<2)
+#define FLAG_n (1LL<<3)
+#define FLAG_m (1LL<<4)
+#define FLAG_i (1LL<<5)
+#define FLAG_C (1LL<<6)
+#define FLAG_r (1LL<<7)
+#define FLAG_f (1LL<<8)
+#define FLAG_a (1LL<<9)
 #endif
 
 #ifdef FOR_uptime
@@ -7287,7 +7478,8 @@
 #ifndef TT
 #define TT this.vi
 #endif
-#define FLAG_s (FORCED_FLAG<<0)
+#define FLAG_c (FORCED_FLAG<<0)
+#define FLAG_s (FORCED_FLAG<<1)
 #endif
 
 #ifdef FOR_vmstat
@@ -7342,8 +7534,9 @@
 #endif
 #define FLAG_l (1LL<<0)
 #define FLAG_w (1LL<<1)
-#define FLAG_c (1LL<<2)
-#define FLAG_m (1LL<<3)
+#define FLAG_m (1LL<<2)
+#define FLAG_c (1LL<<3)
+#define FLAG_L (1LL<<4)
 #endif
 
 #ifdef FOR_wget

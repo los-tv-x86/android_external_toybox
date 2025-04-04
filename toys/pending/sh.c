@@ -44,7 +44,9 @@
  * if/then/elif/else/fi, for select while until/do/done, case/esac,
  * {/}, [[/]], (/), function assignment
 
+USE_SH(NEWTOY(break, ">1", TOYFLAG_NOFORK))
 USE_SH(NEWTOY(cd, ">1LP[-LP]", TOYFLAG_NOFORK))
+USE_SH(NEWTOY(continue, ">1", TOYFLAG_NOFORK))
 USE_SH(NEWTOY(declare, "pAailunxr", TOYFLAG_NOFORK))
  // TODO tpgfF
 USE_SH(NEWTOY(eval, 0, TOYFLAG_NOFORK))
@@ -53,10 +55,12 @@ USE_SH(NEWTOY(exit, 0, TOYFLAG_NOFORK))
 USE_SH(NEWTOY(export, "np", TOYFLAG_NOFORK))
 USE_SH(NEWTOY(jobs, "lnprs", TOYFLAG_NOFORK))
 USE_SH(NEWTOY(local, 0, TOYFLAG_NOFORK))
+USE_SH(NEWTOY(return, ">1", TOYFLAG_NOFORK))
 USE_SH(NEWTOY(set, 0, TOYFLAG_NOFORK))
 USE_SH(NEWTOY(shift, ">1", TOYFLAG_NOFORK))
 USE_SH(NEWTOY(source, "<1", TOYFLAG_NOFORK))
 USE_SH(OLDTOY(., source, TOYFLAG_NOFORK))
+USE_SH(NEWTOY(trap, "lp", TOYFLAG_NOFORK))
 USE_SH(NEWTOY(unset, "fvn[!fv]", TOYFLAG_NOFORK))
 USE_SH(NEWTOY(wait, "n", TOYFLAG_NOFORK))
 
@@ -133,6 +137,15 @@ config SH
     bg fg jobs kill
 
 # These are here for the help text, they're not selectable and control nothing
+config BREAK
+  bool
+  default n
+  depends on SH
+  help
+    usage: break [N]
+
+    End N levels of for/while/until loop immediately (default 1).
+
 config CD
   bool
   default n
@@ -145,6 +158,15 @@ config CD
 
     -P	Physical path: resolve symlinks in path
     -L	Local path: .. trims directories off $PWD (default)
+
+config CONTINUE
+  bool
+  default n
+  depends on SH
+  help
+    usage: continue [N]
+
+    Start next entry in for/while/until loop (or Nth outer loop, default 1).
 
 config DECLARE
   bool
@@ -264,6 +286,15 @@ config LOCAL
     With no arguments lists local variables in current function context.
     TODO: implement "declare" options.
 
+config RETURN
+  bool
+  default n
+  depends on SH
+  help
+    usage: return [#]
+
+    Return from function/source with specified value or last command's exit val.
+
 config SHIFT
   bool
   default n
@@ -282,6 +313,21 @@ config SOURCE
     usage: source FILE [ARGS...]
 
     Read FILE and execute commands. Any ARGS become positional parameters.
+
+config TRAP
+  bool
+  default n
+  depends on SH
+  help
+    usage: trap [-l] [[COMMAND] SIGNAL]
+
+    Run COMMAND as handler for signal. With no arguments, list active handlers.
+    The COMMAND "-" resets the signal to default.
+
+    -l	List signals.
+
+    The special signal EXIT gets called before the shell exits, RETURN when
+    a function or source returns, and DEBUG is called before each command.
 
 config WAIT
   bool
@@ -311,16 +357,19 @@ GLOBALS(
 
   // keep SECONDS here: used to work around compiler limitation in run_command()
   long long SECONDS;
-  char *isexec, *wcpat;
-  unsigned options, jobcnt, LINENO;
-  int hfd, pid, bangpid, srclvl, recursion;
+  char *isexec, *wcpat, *traps[NSIG+2];
+  unsigned options, jobcnt;
+  int hfd, pid, bangpid, recursion;
+  struct double_list *nextsig;
+  jmp_buf forkchild;
 
   // Callable function array
   struct sh_function {
     char *name;
     struct sh_pipeline {  // pipeline segments: linked list of arg w/metadata
       struct sh_pipeline *next, *prev, *end;
-      int count, here, type, lineno;
+      int count, here, type;
+      long lineno;
       struct sh_arg {
         char **v;
         int c;
@@ -330,20 +379,21 @@ GLOBALS(
   } **functions;
   long funcslen;
 
-  // runtime function call stack
+  // runtime function call stack. TT.ff is current function, returns to ->next
   struct sh_fcall {
     struct sh_fcall *next, *prev;
 
-    // This dlist in reverse order: TT.ff current function, TT.ff->prev globals
+    // Each level has its own local variables, root (TT.ff->prev) is globals
     struct sh_vars {
       long flags;
       char *str;
     } *vars;
-    long varslen, varscap, shift, oldlineno;
+    long varslen, varscap, shift, lineno, signal;
 
-    struct sh_function *func; // TODO wire this up
+    struct sh_function *function;
+    FILE *source;
+    char *ifs, *name, *_;
     struct sh_pipeline *pl;
-    char *ifs, *omnom;
     struct sh_arg arg;
     struct arg_list *delete;
 
@@ -357,24 +407,22 @@ GLOBALS(
       struct arg_list *fdelete;    // farg's cleanup list
       char *fvar;                  // for/select's iteration variable name
     } *blk;
-  } *ff;
 
 // TODO ctrl-Z suspend should stop script
-  struct sh_process {
-    struct sh_process *next, *prev; // | && ||
-    struct arg_list *delete;   // expanded strings
-    // undo redirects, a=b at start, child PID, exit status, has !, job #
-    int *urd, envlen, pid, exit, flags, job, dash;
-    long long when; // when job backgrounded/suspended
-    struct sh_arg *raw, arg;
-  } *pp; // currently running process
+    struct sh_process {
+      struct sh_process *next, *prev; // | && ||
+      struct arg_list *delete;   // expanded strings
+      // undo redirects, a=b at start, child PID, exit status, has !, job #
+      int *urd, envlen, pid, exit, flags, job, dash, refcount;
+      long long when; // when job backgrounded/suspended
+      struct sh_arg *raw, arg;
+    } *pp;
+  } *ff;
 
   // job list, command line for $*, scratch space for do_wildcard_files()
   struct sh_arg jobs, *wcdeck;
 )
 
-// Prototype because $($($(blah))) nests, leading to run->parse->run loop
-int do_source(char *name, FILE *ff);
 // functions contain pipelines contain functions: prototype because loop
 static void free_pipeline(void *pipeline);
 // recalculate needs to get/set variables, but setvar_found calls recalculate
@@ -398,14 +446,33 @@ static const char *redirectors[] = {"<<<", "<<-", "<<", "<&", "<>", "<", ">>",
 // struct sh_process->flags
 #define PFLAG_NOT    1
 
+static void sherror_msg(char *msg, ...)
+{
+  va_list va;
+  struct sh_fcall *ff;
+
+  va_start(va, msg);
+// TODO $ sh -c 'x() { ${x:?blah}; }; x'
+// environment: line 1: x: blah
+  for (ff = TT.ff; !ff->source || !ff->name; ff = ff->next);
+  if (!FLAG(i) || ff!=TT.ff->prev)
+    fprintf(stderr, "%s: line %ld: ", ff->name,
+      ff->pl ? ff->pl->lineno : ff->lineno);
+  verror_msg(msg, 0, va);
+  va_end(va);
+}
+
+static int dashi(void)
+{
+  return TT.options&FLAG_i;
+}
+
 static void syntax_err(char *s)
 {
-  struct sh_fcall *ff = TT.ff;
 // TODO: script@line only for script not interactive.
-  for (ff = TT.ff; ff != TT.ff->prev; ff = ff->next) if (ff->omnom) break;
-  error_msg("syntax error '%s'@%u: %s", ff->omnom ? : "-c", TT.LINENO, s);
+  sherror_msg("syntax error: %s", s);
   toys.exitval = 2;
-  if (!(TT.options&FLAG_i)) xexit();
+  if (!dashi()) xexit();
 }
 
 void debug_show_fds()
@@ -490,7 +557,7 @@ static char *varend(char *s)
 // TODO: this has to handle VAR_NAMEREF, but return dangling symlink
 // Also, unset -n, also "local ISLINK" to parent var.
 // Return sh_vars * or 0 if not found.
-// Sets *pff to function (only if found), only returns whiteouts if pff not NULL
+// Sets *pff to fcall (only if found), only returns whiteouts when pff not NULL
 static struct sh_vars *findvar(char *name, struct sh_fcall **pff)
 {
   int len = varend(name)-name;
@@ -524,7 +591,7 @@ static char *getvar(char *s)
 
     if (c == 'S') sprintf(toybuf, "%lld", (millitime()-TT.SECONDS)/1000);
     else if (c == 'R') sprintf(toybuf, "%ld", random()&((1<<16)-1));
-    else if (c == 'L') sprintf(toybuf, "%u", TT.ff->pl->lineno);
+    else if (c == 'L') sprintf(toybuf, "%ld", TT.ff->pl->lineno);
     else if (c == 'G') sprintf(toybuf, "TODO: GROUPS");
     else if (c == 'B') sprintf(toybuf, "%d", getpid());
     else if (c == 'E') {
@@ -544,7 +611,7 @@ static char *getvar(char *s)
 // Append variable to ff->vars, returning *struct. Does not check duplicates.
 static struct sh_vars *addvar(char *s, struct sh_fcall *ff)
 {
-  if (ff->varslen == ff->varscap && !(ff->varslen&31)) {
+  if (ff->varslen == ff->varscap) {
     ff->varscap += 32;
     ff->vars = xrealloc(ff->vars, (ff->varscap)*sizeof(*ff->vars));
   }
@@ -608,8 +675,8 @@ static int recalculate(long long *dd, char **ss, int lvl)
   // If we got a variable, evaluate its contents to set *dd
   if (var) {
     // Recursively evaluate, catching x=y; y=x; echo $((x))
-    if (TT.recursion++ == 50+200*CFG_TOYBOX_FORK) {
-      perror_msg("recursive occlusion");
+    if (TT.recursion==100) {
+      sherror_msg("recursive occlusion");
       --TT.recursion;
 
       return 0;
@@ -619,7 +686,7 @@ static int recalculate(long long *dd, char **ss, int lvl)
     TT.recursion--;
     if (!ii) return 0;
     if (*val) {
-      perror_msg("bad math: %s @ %d", var, (int)(val-var));
+      sherror_msg("bad math: %s @ %d", var, (int)(val-var));
 
       return 0;
     }
@@ -657,7 +724,7 @@ static int recalculate(long long *dd, char **ss, int lvl)
       else if (cc=='|') *dd |= ee;
       else if (!cc) *dd = ee;
       else if (!ee) {
-        perror_msg("%c0", cc);
+        sherror_msg("%c0", cc);
 
         return 0;
       } else if (cc=='/') *dd /= ee;
@@ -670,7 +737,7 @@ static int recalculate(long long *dd, char **ss, int lvl)
   // x**y binds first
   if (lvl<=14) while (strstart(nospace(ss), "**")) {
     if (!recalculate(&ee, ss, noa|15)) return 0;
-    if (ee<0) perror_msg("** < 0");
+    if (ee<0) sherror_msg("** < 0");
     for (ff = *dd, *dd = 1; ee; ee--) *dd *= ff;
   }
 
@@ -680,7 +747,7 @@ static int recalculate(long long *dd, char **ss, int lvl)
     if (!recalculate(&ee, ss, noa|14)) return 0;
     if (cc=='*') *dd *= ee;
     else if (!ee) {
-      perror_msg("%c0", cc);
+      sherror_msg("%c0", cc);
 
       return 0;
     } else if (cc=='%') *dd %= ee;
@@ -804,29 +871,11 @@ static int utf8chr(char *wc, char *chrs, int *len)
   return 0;
 }
 
-// return length of match found at this point (try is null terminated array)
-static int anystart(char *s, char **try)
-{
-  char *ss = s;
-
-  while (*try) if (strstart(&s, *try++)) return s-ss;
-
-  return 0;
-}
-
-// does this entire string match one of the strings in try[]
-static int anystr(char *s, char **try)
-{
-  while (*try) if (!strcmp(s, *try++)) return 1;
-
-  return 0;
-}
-
 // Update $IFS cache in function call stack after variable assignment
 static void cache_ifs(char *s, struct sh_fcall *ff)
 {
-  if (!strncmp(s, "IFS=", 4))
-    do ff->ifs = s+4; while ((ff = ff->next) != TT.ff->prev);
+  if (strstart(&s, "IFS="))
+    do ff->ifs = s; while ((ff = ff->next) != TT.ff->prev);
 }
 
 // declare -aAilnrux
@@ -836,22 +885,20 @@ static void cache_ifs(char *s, struct sh_fcall *ff)
 // Assign new name=value string for existing variable. s takes x=y or x+=y
 static struct sh_vars *setvar_found(char *s, int freeable, struct sh_vars *var)
 {
-  char *ss, *sss, *sd, buf[24];
+  char *vs = var->str, *ss, *sss, *sd, buf[24];
   long ii, jj, kk, flags = var->flags&~VAR_WHITEOUT;
   long long ll;
   int cc, vlen = varend(s)-s;
 
   if (flags&VAR_READONLY) {
-    error_msg("%.*s: read only", vlen, s);
+    sherror_msg("%.*s: read only", vlen, s);
     goto bad;
   }
 
   // If += has no old value (addvar placeholder or empty old var) yank the +
   if (s[vlen]=='+' && (var->str==s || !strchr(var->str, '=')[1])) {
     ss = xmprintf("%.*s%s", vlen, s, s+vlen+1);
-    if (var->str==s) {
-      if (!freeable++) var->flags |= VAR_NOFREE;
-    } else if (freeable++) free(s);
+    if (vs!=s && freeable++) free(s);
     s = ss;
   }
 
@@ -859,7 +906,7 @@ static struct sh_vars *setvar_found(char *s, int freeable, struct sh_vars *var)
   if (strncmp(var->str, s, vlen)) {
     ss = s+vlen+(s[vlen]=='+')+1;
     ss = xmprintf("%.*s%s", (vlen = varend(var->str)-var->str)+1, var->str, ss);
-    if (freeable++) free(s);
+    if (vs!=s && freeable++) free(s);
     s = ss;
   }
 
@@ -878,7 +925,7 @@ static struct sh_vars *setvar_found(char *s, int freeable, struct sh_vars *var)
       }
     }
     *sd = 0;
-    if (freeable++) free(s);
+    if (vs!=s && freeable++) free(s);
     s = sss;
   }
 
@@ -887,7 +934,7 @@ static struct sh_vars *setvar_found(char *s, int freeable, struct sh_vars *var)
   if (flags&VAR_INT) {
     sd = ss;
     if (!recalculate(&ll, &sd, 0) || *sd) {
-      perror_msg("bad math: %s @ %d", ss, (int)(sd-ss));
+      sherror_msg("bad math: %s @ %d", ss, (int)(sd-ss));
 
       goto bad;
     }
@@ -905,12 +952,12 @@ static struct sh_vars *setvar_found(char *s, int freeable, struct sh_vars *var)
     } else if (s[vlen]=='+' || strcmp(buf, ss)) {
       if (s[vlen]=='+') ll += atoll(strchr(var->str, '=')+1);
       ss = xmprintf("%.*s=%lld", vlen, s, ll);
-      if (freeable++) free(s);
+      if (vs!=s && freeable++) free(s);
       s = ss;
     }
   } else if (s[vlen]=='+' && !(flags&VAR_MAGIC)) {
     ss = xmprintf("%s%s", var->str, ss);
-    if (freeable++) free(s);
+    if (vs!=s && freeable++) free(s);
     s = ss;
   }
 
@@ -929,7 +976,7 @@ bad:
 }
 
 // Creates new variables (local or global) and handles +=
-// returns 0 on error, else sh_vars of new entry.
+// returns 0 on error, else sh_vars of new entry. Adds at ff if not found.
 static struct sh_vars *setvar_long(char *s, int freeable, struct sh_fcall *ff)
 {
   struct sh_vars *vv = 0, *was;
@@ -938,7 +985,7 @@ static struct sh_vars *setvar_long(char *s, int freeable, struct sh_fcall *ff)
   if (!s) return 0;
   ss = varend(s);
   if (ss[*ss=='+']!='=') {
-    error_msg("bad setvar %s\n", s);
+    sherror_msg("bad setvar %s\n", s);
     if (freeable) free(s);
 
     return 0;
@@ -960,7 +1007,7 @@ static struct sh_vars *setvar_long(char *s, int freeable, struct sh_fcall *ff)
 // Returns sh_vars * or 0 for failure (readonly, etc)
 static struct sh_vars *setvar(char *str)
 {
-  return setvar_long(str, 0, TT.ff->prev);
+  return setvar_long(str, 1, TT.ff->prev);
 }
 
 
@@ -972,7 +1019,7 @@ static int unsetvar(char *name)
   int len = varend(name)-name;
 
   if (!var || (var->flags&VAR_WHITEOUT)) return 0;
-  if (var->flags&VAR_READONLY) error_msg("readonly %.*s", len, name);
+  if (var->flags&VAR_READONLY) sherror_msg("readonly %.*s", len, name);
   else {
     // turn local into whiteout
     if (ff != TT.ff->prev) {
@@ -982,7 +1029,7 @@ static int unsetvar(char *name)
     // free from global context
     } else {
       if (!(var->flags&VAR_NOFREE)) free(var->str);
-      memmove(var, var+1, sizeof(ff->vars)*(ff->varslen-(var-ff->vars)));
+      memmove(var, var+1, sizeof(ff->vars)*(ff->varslen-- -(var-ff->vars)));
     }
     if (!strcmp(name, "IFS"))
       do ff->ifs = " \t\n"; while ((ff = ff->next) != TT.ff->prev);
@@ -1052,7 +1099,7 @@ static char *declarep(struct sh_vars *var)
   }
   *out = 0;
 
-  return ss; 
+  return ss;
 }
 
 // Skip past valid prefix that could go before redirect
@@ -1106,7 +1153,7 @@ static char *parse_word(char *start, int early)
           else if (qq==254) return start+1;
           else if (qq==255) toybuf[quote-1] = ')';
         } else if (ii==')') quote--;
-      } else if (ii==qq) quote--;        // matching end quote
+      } else if (ii==(qq&127)) quote--;        // matching end quote
       else if (qq!='\'') end--, ii = 0;  // single quote claims everything
       if (ii) continue;                  // fall through for other quote types
 
@@ -1124,15 +1171,15 @@ static char *parse_word(char *start, int early)
 
     // \? $() ${} $[] ?() *() +() @() !()
     else {
-      if (ii=='$' && -1!=(qq = stridx("({[", *end))) {
+      if (ii=='$' && qq != 0247 && -1!=(qq = stridx("({['", *end))) {
         if (strstart(&end, "((")) {
           end--;
           toybuf[quote++] = 255;
-        } else toybuf[quote++] = ")}]"[qq];
+        } else toybuf[quote++] = ")}]\247"[qq]; // last is '+128
       } else if (*end=='(' && strchr("?*+@!", ii)) toybuf[quote++] = ')';
       else {
         if (ii!='\\') end--;
-        else if (!end[*end=='\n']) return *end ? 0 : end;
+        else if (!end[*end=='\n']) return (*end && !early) ? 0 : end;
         if (early && !quote) return end;
       }
       end++;
@@ -1212,6 +1259,12 @@ static void unredirect(int *urd)
 // TODO: waitpid(WNOHANG) to clean up zombies and catch background& ending
 static void subshell_callback(char **argv)
 {
+  struct sh_fcall *ff;
+
+  // Don't leave open filehandles to scripts in children
+  for (ff = TT.ff; ff!=TT.ff->prev; ff = ff->next)
+    if (ff->source) fclose(ff->source);
+
   // This depends on environ having been replaced by caller
   environ[1] = xmprintf("@%d,%d", getpid(), getppid());
   environ[2] = xmprintf("$=%d", TT.pid);
@@ -1287,7 +1340,7 @@ static void add_block(void)
 }
 
 // Add entry to runtime function call stack
-static void call_function(void)
+static struct sh_fcall *call_function(void)
 {
   // dlist in reverse order: TT.ff = current function, TT.ff->prev = globals
   dlist_add_nomalloc((void *)&TT.ff, xzalloc(sizeof(struct sh_fcall)));
@@ -1299,41 +1352,72 @@ static void call_function(void)
   TT.ff->arg.v = TT.ff->next->arg.v;
   TT.ff->arg.c = TT.ff->next->arg.c;
   TT.ff->ifs = TT.ff->next->ifs;
+
+  return TT.ff;
 }
 
 static void free_function(struct sh_function *funky)
 {
-  if (--funky->refcount) return;
+  if (!funky || --funky->refcount) return;
 
   free(funky->name);
   llist_traverse(funky->pipeline, free_pipeline);
   free(funky);
 }
 
-// TODO: old function-vs-source definition is "has variables", but no ff->func?
-// returns 0 if source popped, nonzero if function popped
-static int end_function(int funconly)
+static int free_process(struct sh_process *pp)
+{
+  int rc;
+
+  if (!pp) return 127;
+  rc = pp->exit;
+  if (!--pp->refcount) {
+    llist_traverse(pp->delete, llist_free_arg);
+    free(pp);
+  }
+
+  return rc;
+}
+
+// Clean up and pop TT.ff
+static void end_fcall(void)
 {
   struct sh_fcall *ff = TT.ff;
-  int func = ff->next!=ff && ff->vars;
 
-  if (!func && funconly) return 0;
-  llist_traverse(ff->delete, llist_free_arg);
-  ff->delete = 0;
-  while (TT.ff->blk->next) pop_block();
-  pop_block();
+  // forked child does NOT clean up
+  if (ff->pp == (void *)1) _exit(toys.exitval);
 
-  // for a function, free variables and pop context
-  if (!func) return 0;
+  // Free local vars then update $_ in other vars
   while (ff->varslen)
     if (!(ff->vars[--ff->varslen].flags&VAR_NOFREE))
       free(ff->vars[ff->varslen].str);
   free(ff->vars);
-  free(TT.ff->blk);
-  if (ff->func) free_function(ff->func);
-  free(dlist_pop(&TT.ff));
+  ff->vars = 0;
+  if (ff->_) setvarval("_", ff->_);
 
-  return 1;
+  // Free the rest
+  llist_traverse(ff->delete, llist_free_arg);
+  ff->delete = 0;
+  while (pop_block());
+  free(ff->blk);
+  free_function(ff->function);
+  if (ff->pp) {
+    unredirect(ff->pp->urd);
+    ff->pp->urd = 0;
+    free_process(ff->pp);
+  }
+
+  // Unblock signal we just finished handling
+  if (TT.ff->signal) {
+    sigset_t set;
+
+    sigemptyset(&set);
+    sigaddset(&set, TT.ff->signal>>8);
+    sigprocmask(SIG_UNBLOCK, &set, 0);
+    toys.exitval = TT.ff->signal&255;
+  }
+
+  free(dlist_pop(&TT.ff));
 }
 
 // TODO check every caller of run_subshell for error, or syntax_error() here
@@ -1350,10 +1434,10 @@ static int run_subshell(char *str, int len)
   if (CFG_TOYBOX_FORK) {
     if ((pid = fork())<0) perror_msg("fork");
     else if (!pid) {
-      call_function();
+      call_function()->pp = (void *)1;
       if (str) {
-        do_source(0, fmemopen(str, len, "r"));
-        _exit(toys.exitval);
+        TT.ff->source = fmemopen(str, len, "r");
+        longjmp(TT.forkchild, 1);
       }
     }
 
@@ -1382,8 +1466,9 @@ static int run_subshell(char *str, int len)
 
     // marshall context to child
     close(254);
-    dprintf(pipes[1], "%lld %u %u %u %u\n", TT.SECONDS,
-      TT.options, TT.LINENO, TT.pid, TT.bangpid);
+    // TODO: need ff->name and ff->source's lineno
+    dprintf(pipes[1], "%lld %u %ld %u %u\n", TT.SECONDS,
+      TT.options, TT.ff->lineno, TT.pid, TT.bangpid);
 
     for (i = 0, vv = visible_vars(); vv[i]; i++)
       dprintf(pipes[1], "%u %lu\n%.*s", (unsigned)strlen(vv[i]->str),
@@ -1615,7 +1700,7 @@ int do_wildcard_files(struct dirtree *node)
   lvl = ll;
   patend = wildcard_path(TT.wcpat, pattern-TT.wcpat, TT.wcdeck, &ll, 1);
 
-  // Don't include . entries unless explicitly asked for them 
+  // Don't include . entries unless explicitly asked for them
   if (*node->name=='.' && *pattern!='.') return 0;
 
   // Don't descend into non-directory (was called with DIRTREE_SYMFOLLOW)
@@ -1868,7 +1953,7 @@ static int expand_arg_nobrace(struct sh_arg *arg, char *str, unsigned flags,
 
         // Recursively calculate result
         if (!recalculate(&ll, &s, 0) || *s) {
-          error_msg("bad math: %s @ %ld", ss, (long)(s-ss)+1);
+          sherror_msg("bad math: %s @ %ld", ss, (long)(s-ss)+1);
           goto fail;
         }
         ii += kk-1;
@@ -1884,6 +1969,7 @@ static int expand_arg_nobrace(struct sh_arg *arg, char *str, unsigned flags,
         if (*ss != '<') ss = 0;
         else {
           while (isspace(*++ss));
+          // Can't return NULL because guaranteed ) context end
           if (!(ll = parse_word(ss, 0)-ss)) ss = 0;
           else {
             jj = ll+(ss-s);
@@ -1923,7 +2009,6 @@ static int expand_arg_nobrace(struct sh_arg *arg, char *str, unsigned flags,
 
         continue;
       } else if (cc == '{') {
-
         // Skip escapes to find }, parse_word() guarantees ${} terminates
         for (cc = *++ss; str[ii] != '}'; ii++) if (str[ii]=='\\') ii++;
         ii++;
@@ -1995,7 +2080,7 @@ static int expand_arg_nobrace(struct sh_arg *arg, char *str, unsigned flags,
         if (ifs == (void *)1) {
 barf:
           if (!(((unsigned long)ifs)>>1)) ifs = "bad substitution";
-          error_msg("%.*s: %s", (int)(slice-ss), ss, ifs);
+          sherror_msg("%.*s: %s", (int)(slice-ss), ss, ifs); // TODO: show ${}
           goto fail;
         }
       } else jj = 1;
@@ -2068,7 +2153,7 @@ barf:
           if (!lc || *ss != '}') {
             // Find ${blah} context for error message
             while (*slice!='$') slice--;
-            error_msg("bad %.*s @ %ld", (int)(strchr(ss, '}')+1-slice), slice,
+            sherror_msg("bad %.*s @ %ld", (int)(strchr(ss, '}')+1-slice), slice,
               (long)(ss-slice));
             goto fail;
           }
@@ -2504,6 +2589,7 @@ static struct sh_process *expand_redir(struct sh_arg *arg, int skip, int *urd)
   pp = xzalloc(sizeof(struct sh_process));
   pp->urd = urd;
   pp->raw = arg;
+  pp->refcount = 1;
 
   // When redirecting, copy each displaced filehandle to restore it later.
   // Expand arguments and perform redirections
@@ -2562,7 +2648,7 @@ static struct sh_process *expand_redir(struct sh_arg *arg, int skip, int *urd)
 
       if (!expand_arg(&tmp, sss, 0, &pp->delete) && tmp.c == 1) sss = *tmp.v;
       else {
-        if (tmp.c > 1) error_msg("%s: ambiguous redirect", sss);
+        if (tmp.c > 1) sherror_msg("%s: ambiguous redirect", sss);
         s = 0;
       }
       free(tmp.v);
@@ -2674,7 +2760,7 @@ notfd:
         s = 0;
 
         break;
-      }
+      } else if (from==to) saveclose |= 2;
     }
 
     // perform redirect, saving displaced "to".
@@ -2701,19 +2787,64 @@ notfd:
   return pp;
 }
 
+// Handler called with all signals blocked, so no special locking needed.
+static void sig_fcall(int sig, siginfo_t *info, void *ucontext)
+{
+  // Tell run_lines() to eval trap, keep signal blocked until trap func ends
+  dlist_add(&TT.nextsig, (void *)(long)sig);
+  sigaddset(&((ucontext_t *)ucontext)->uc_sigmask, sig);
+}
+
+// Set signal handler to exec string, or reset to default if NULL
+static void signify(int sig, char *throw)
+{
+  void *ign = (sig==SIGPIPE || (sig==SIGINT && dashi())) ? SIG_IGN : SIG_DFL;
+  struct sigaction act = {0};
+  struct sh_fcall *ff;
+
+  if (throw && !*throw) throw = 0, ign = SIG_IGN;
+
+  // If we're replacing a running trap handler, garbe collect in fcall pop.
+  for (ff = TT.ff; ff && ff!=TT.ff->prev; ff = ff->next) {
+    if (ff->signal>>8==sig) {
+      push_arg(&ff->delete, TT.traps[sig]);
+      TT.traps[sig] = 0;
+      break;
+    }
+  }
+  free(TT.traps[sig]);
+  TT.traps[sig] = throw;
+
+  // Set signal handler (not for synthetic signals like EXIT)
+  if (sig && sig<NSIG) {
+    if (!TT.traps[sig]) {
+      act.sa_handler = ign;
+      act.sa_flags = SA_RESTART;
+    } else {
+      sigfillset(&act.sa_mask);
+      act.sa_flags = SA_SIGINFO;
+      act.sa_sigaction = sig_fcall;
+    }
+    sigaction(sig, &act, 0);
+  }
+}
+
+
+
 // Call binary, or run script via xexec("sh --")
 static void sh_exec(char **argv)
 {
-  char *pp = getvar("PATH" ? : _PATH_DEFPATH), *ss = TT.isexec ? : *argv,
+  char *pp = getvar("PATH") ? : _PATH_DEFPATH, *ss = TT.isexec ? : *argv,
     **sss = 0, **oldenv = environ, **argv2;
+  int norecurse = CFG_TOYBOX_NORECURSE || !toys.stacktop || TT.isexec;
   struct string_list *sl = 0;
   struct toy_list *tl = 0;
 
-  if (getpid() != TT.pid) signal(SIGINT, SIG_DFL); // TODO: restore all?
+  if (getpid() != TT.pid) signify(SIGINT, 0); // TODO: restore all?
   errno = ENOENT;
   if (strchr(ss, '/')) {
     if (access(ss, X_OK)) ss = 0;
-  } else if (CFG_TOYBOX_NORECURSE || !toys.stacktop || !(tl = toy_find(ss)))
+  } else if (norecurse || !(tl = toy_find(ss)))
     for (sl = find_in_path(pp, ss); sl || (ss = 0); free(llist_pop(&sl)))
       if (!access(ss = sl->str, X_OK)) break;
 
@@ -2737,6 +2868,14 @@ static void sh_exec(char **argv)
       sss = aa.v+aa.c-1;
     }
     *sss = xmprintf("_=%s", ss);
+
+    // Don't leave open filehandles to scripts in children
+    if (!TT.isexec) {
+      struct sh_fcall *ff;
+
+      for (ff = TT.ff; ff!=TT.ff->prev; ff = ff->next)
+        if (ff->source) fclose(ff->source);
+    }
 
     // Run builtin, exec command, or call shell script without #!
     toy_exec_which(tl, argv);
@@ -2767,7 +2906,8 @@ static struct sh_process *run_command(void)
 {
   char *s, *ss, *sss;
   struct sh_arg *arg = TT.ff->pl->arg;
-  int envlen, skiplen, funk = TT.funcslen, ii, jj = 0, prefix = 0;
+  int envlen, skiplen, funk = TT.funcslen, ii, jj, prefix = 0,
+      pipe = TT.ff->blk->pipe;
   struct sh_process *pp;
 
   // Count leading variable assignments
@@ -2775,8 +2915,9 @@ static struct sh_process *run_command(void)
     if ((ss = varend(arg->v[envlen]))==arg->v[envlen] || ss[*ss=='+']!='=')
       break;
 
-  // Skip [[ ]] and (( )) contents for now
+  // Was anything left after the assignments?
   if ((s = arg->v[envlen])) {
+    // Skip [[ ]] and (( )) contents for now
     if (!smemcmp(s, "((", 2)) skiplen = 1;
     else if (!strcmp(s, "[[")) while (strcmp(arg->v[envlen+skiplen++], "]]"));
   }
@@ -2784,6 +2925,7 @@ static struct sh_process *run_command(void)
 
 // TODO: if error stops redir, expansion assignments, prefix assignments,
 // what sequence do they occur in?
+  // Handle expansions for (( )) and [[ ]]
   if (skiplen) {
     // Trailing redirects can't expand to any contents
     if (pp->arg.c) {
@@ -2795,30 +2937,23 @@ static struct sh_process *run_command(void)
 // TODO: [[ ~ ] expands but ((~)) doesn't, what else?
         if (expand_arg(&pp->arg, arg->v[envlen+ii], NO_PATH|NO_SPLIT, &pp->delete))
           break;
-      if (ii != skiplen) pp->exit = toys.exitval = 1;
+      if (ii!=skiplen) pp->exit = toys.exitval = 1;
     }
     if (pp->exit) return pp;
   }
 
   // Are we calling a shell function?  TODO binary search
-  if (pp->arg.c)
-    if (!strchr(s, '/')) for (funk = 0; funk<TT.funcslen; funk++)
-       if (!strcmp(s, TT.functions[funk]->name)) break;
+  if (pp->arg.c && !strchr(s, '/')) for (funk = 0; funk<TT.funcslen; funk++)
+    if (!strcmp(s, TT.functions[funk]->name)) break;
 
-  // Create new function context to hold local vars?
-  if (funk != TT.funcslen || (envlen && pp->arg.c) || TT.ff->blk->pipe) {
-    call_function();
-// TODO function needs to run asynchronously in pipeline
-    if (funk != TT.funcslen) {
-      TT.ff->delete = pp->delete;
-      pp->delete = 0;
-    }
-    addvar(0, TT.ff); // function context (not source) so end_function deletes
-    prefix = 1;  // create local variables for function prefix assignment
-  }
+  // If calling a function, or prefix assignment, or output is piped,
+  // create new function context to hold local vars
+  prefix = (envlen && pp->arg.c) || pipe;
+  (call_function()->pp = pp)->refcount++;
+// TODO function needs to run asynchronously in pipeline, and backgrounded
 
   // perform any assignments
-  if (envlen) for (; jj<envlen && !pp->exit; jj++) {
+  for (jj = 0; jj<envlen && !pp->exit; jj++) {
     struct sh_vars *vv;
 
     if ((sss = expand_one_arg(ss = arg->v[jj], SEMI_IFS))) {
@@ -2827,53 +2962,44 @@ static struct sh_process *run_command(void)
         if (prefix) vv->flags |= VAR_EXPORT;
         continue;
       }
-    }
-
-    pp->exit = 1;
-    break;
+    } else pp->exit = 1;
   }
 
-  // Do the thing
-  if (pp->exit || envlen==arg->c) s = 0; // leave $_ alone
-  else if (!pp->arg.c) s = "";           // nothing to do but blank $_
-
-// TODO: call functions() FUNCTION
 // TODO what about "echo | x=1 | export fruit", must subshell? Test this.
 //   Several NOFORK can just NOP in a pipeline? Except ${a?b} still errors
 
+  // If variable expansion or assignment errored, do nothing
+  if (pp->exit);
+  // If nothing to do after assignments, blank $_
+  else if (!pp->arg.c) TT.ff->_ = "";
   // ((math))
-  else if (!smemcmp(s = *pp->arg.v, "((", 2)) {
+  else if (skiplen && !smemcmp(s = *pp->arg.v, "((", 2)) {
     char *ss = s+2;
     long long ll;
 
-    funk = TT.funcslen;
     ii = strlen(s)-2;
     if (!recalculate(&ll, &ss, 0) || ss!=s+ii)
-      perror_msg("bad math: %.*s @ %ld", ii-2, s+2, (long)(ss-s)-2);
+      sherror_msg("bad math: %.*s @ %ld", ii-2, s+2, (long)(ss-s)-2);
     else toys.exitval = !ll;
     pp->exit = toys.exitval;
-    s = 0; // Really!
-
   // call shell function
   } else if (funk != TT.funcslen) {
-    s = 0; // $_ set on return, not here
-    (TT.ff->func = TT.functions[funk])->refcount++;
-    TT.ff->pl = TT.ff->func->pipeline;
+    (TT.ff->function = TT.functions[funk])->refcount++;
+    TT.ff->pl = TT.ff->function->pipeline;
     TT.ff->arg = pp->arg;
-// TODO: unredirect(pp->urd) called below but haven't traversed function yet
+    TT.ff->_ = pp->arg.v[pp->arg.c-1];
+  // call command from $PATH or toybox builtin
   } else {
     struct toy_list *tl = toy_find(*pp->arg.v);
 
     jj = tl ? tl->flags : 0;
-    TT.pp = pp;
-    s = pp->arg.v[pp->arg.c-1];
-    sss = pp->arg.v[pp->arg.c];
+    TT.ff->_ = pp->arg.v[pp->arg.c-1];
 //dprintf(2, "%d run command %p %s\n", getpid(), TT.ff, *pp->arg.v); debug_show_fds();
 // TODO: figure out when can exec instead of forking, ala sh -c blah
 
     // Is this command a builtin that should run in this process?
     if ((jj&TOYFLAG_NOFORK) || ((jj&TOYFLAG_MAYFORK) && !prefix)) {
-      sigjmp_buf rebound;
+      sigjmp_buf rebound, *prebound = toys.rebound;
       char temp[jj = offsetof(struct toy_context, rebound)];
 
       // This fakes lots of what toybox_main() does.
@@ -2889,37 +3015,23 @@ static struct sh_process *run_command(void)
 //dprintf(2, "%d builtin", getpid()); for (int xx = 0; xx<=pp->arg.c; xx++) dprintf(2, "{%s}", pp->arg.v[xx]); dprintf(2, "\n");
         toy_singleinit(tl, pp->arg.v);
         tl->toy_main();
-        xflush(0);
+        xexit();
       }
-      toys.rebound = 0;
+      toys.rebound = prebound;
       pp->exit = toys.exitval;
       clearerr(stdout);
-      if (toys.optargs != toys.argv+1) free(toys.optargs);
+      if (toys.optargs != toys.argv+1) push_arg(&pp->delete, toys.optargs);
       if (toys.old_umask) umask(toys.old_umask);
       memcpy(&toys, &temp, jj);
+    // Run command in new child process
     } else if (-1==(pp->pid = xpopen_setup(pp->arg.v, 0, sh_exec)))
         perror_msg("%s: vfork", *pp->arg.v);
   }
 
-  // cleanup process
-  unredirect(pp->urd);
-  pp->urd = 0;
-  if (prefix && funk == TT.funcslen) end_function(0);
-  if (s) setvarval("_", s);
+  // pop the new function context if nothing left for it to do
+  if (!TT.ff->source && !TT.ff->pl) end_fcall();
 
   return pp;
-}
-
-static int free_process(struct sh_process *pp)
-{
-  int rc;
-
-  if (!pp) return 127;
-  rc = pp->exit;
-  llist_traverse(pp->delete, llist_free_arg);
-  free(pp);
-
-  return rc;
 }
 
 // if then fi for while until select done done case esac break continue return
@@ -2952,7 +3064,7 @@ static struct sh_pipeline *add_pl(struct sh_pipeline **ppl, struct sh_arg **arg)
   struct sh_pipeline *pl = xzalloc(sizeof(struct sh_pipeline));
 
   if (arg) *arg = pl->arg;
-  pl->lineno = TT.LINENO;
+  pl->lineno = TT.ff->lineno;
   dlist_add_nomalloc((void *)ppl, (void *)pl);
 
   return pl->end = pl;
@@ -2960,12 +3072,11 @@ static struct sh_pipeline *add_pl(struct sh_pipeline **ppl, struct sh_arg **arg)
 
 // Add a line of shell script to a shell function. Returns 0 if finished,
 // 1 to request another line of input (> prompt), -1 for syntax err
-static int parse_line(char *line, struct sh_pipeline **ppl,
-   struct double_list **expect)
+static int parse_line(char *line, struct double_list **expect)
 {
   char *start = line, *delete = 0, *end, *s, *ex, done = 0,
     *tails[] = {"fi", "done", "esac", "}", "]]", ")", 0};
-  struct sh_pipeline *pl = *ppl ? (*ppl)->prev : 0, *pl2, *pl3;
+  struct sh_pipeline *pl = TT.ff->pl ? TT.ff->pl->prev : 0, *pl2, *pl3;
   struct sh_arg *arg = 0;
   long i;
 
@@ -2986,12 +3097,12 @@ static int parse_line(char *line, struct sh_pipeline **ppl,
     } else if (pl->count != pl->here) {
 here_loop:
       // Back up to oldest unfinished pipeline segment.
-      while (pl != *ppl && pl->prev->count != pl->prev->here) pl = pl->prev;
+      while (pl!=TT.ff->pl && pl->prev->count != pl->prev->here) pl = pl->prev;
       arg = pl->arg+1+pl->here;
 
       // Match unquoted EOF.
       if (!line) {
-        error_msg("%u: <<%s EOF", TT.LINENO, arg->v[arg->c]);
+        sherror_msg("<<%s EOF", arg->v[arg->c]);
         goto here_end;
       }
       for (s = line, end = arg->v[arg->c]; *end; s++, end++) {
@@ -3009,7 +3120,7 @@ here_end:
         // End segment and advance/consume bridge segments
         arg->v[arg->c] = 0;
         if (pl->count == ++pl->here)
-          while (pl->next != *ppl && (pl = pl->next)->here == -1)
+          while (pl->next!=TT.ff->pl && (pl = pl->next)->here == -1)
             pl->here = pl->count;
       }
       if (pl->here != pl->count) {
@@ -3036,14 +3147,14 @@ here_end:
 
         // Add another arg[] to the pipeline segment (removing/re-adding
         // to list because realloc can move pointer, and adjusing end pointers)
-        dlist_lpop(ppl);
+        dlist_lpop(&TT.ff->pl);
         pl2 = pl;
         pl = xrealloc(pl, sizeof(*pl)+(++pl->count+1)*sizeof(struct sh_arg));
         arg = pl->arg;
-        dlist_add_nomalloc((void *)ppl, (void *)pl);
-        for (pl3 = *ppl;;) {
+        dlist_add_nomalloc((void *)&TT.ff->pl, (void *)pl);
+        for (pl3 = TT.ff->pl;;) {
           if (pl3->end == pl2) pl3->end = pl;
-          if ((pl3 = pl3->next) == *ppl) break;
+          if ((pl3 = pl3->next)==TT.ff->pl) break;
         }
 
         // queue up HERE EOF so input loop asks for more lines.
@@ -3076,7 +3187,7 @@ here_end:
     }
 
     // Is this a new pipeline segment?
-    if (!pl) pl = add_pl(ppl, &arg);
+    if (!pl) pl = add_pl(&TT.ff->pl, &arg);
 
     // Do we need to request another line to finish word (find ending quote)?
     if (!end) {
@@ -3112,7 +3223,7 @@ here_end:
           if (pl->prev->type == 2) {
             // Add a call to "true" between empty ) ;;
             arg_add(arg, xstrdup(":"));
-            pl = add_pl(ppl, &arg);
+            pl = add_pl(&TT.ff->pl, &arg);
           }
           pl->type = 129;
         } else {
@@ -3141,8 +3252,8 @@ here_end:
       // Stop at EOL. Discard blank pipeline segment, else end segment
       if (end == start) done++;
       if (!pl->type && !arg->c) {
-        free_pipeline(dlist_lpop(ppl));
-        pl = *ppl ? (*ppl)->prev : 0;
+        free_pipeline(dlist_lpop(&TT.ff->pl));
+        pl = TT.ff->pl ? TT.ff->pl->prev : 0;
       } else pl->count = -1;
 
       continue;
@@ -3160,7 +3271,7 @@ here_end:
         if (arg->c==3) {
           if (strcmp(s, "in")) goto flush;
           pl->type = 1;
-          (pl = add_pl(ppl, &arg))->type = 129;
+          (pl = add_pl(&TT.ff->pl, &arg))->type = 129;
         }
 
         continue;
@@ -3177,7 +3288,7 @@ here_end:
           // esac right after "in" or ";;" ends block, fall through
           if (arg->c>1) {
             arg->v[1] = 0;
-            pl = add_pl(ppl, &arg);
+            pl = add_pl(&TT.ff->pl, &arg);
             arg_add(arg, s);
           } else pl->type = 0;
         } else {
@@ -3185,7 +3296,7 @@ here_end:
           if (i>0 && ((i&1)==!!strchr("|)", *s) || strchr(";(", *s)))
             goto flush;
           if (*s=='&' || !strcmp(s, "||")) goto flush;
-          if (*s==')') pl = add_pl(ppl, &arg);
+          if (*s==')') pl = add_pl(&TT.ff->pl, &arg);
 
           continue;
         }
@@ -3366,8 +3477,8 @@ here_end:
   free(delete);
 
   // Return now if line didn't tell us to DO anything.
-  if (!*ppl) return 0;
-  pl = (*ppl)->prev;
+  if (!TT.ff->pl) return 0;
+  pl = TT.ff->pl->prev;
 
   // return if HERE document pending or more flow control needed to complete
   if (pl->count != pl->here) return 1;
@@ -3401,23 +3512,19 @@ here_end:
       pl2->prev = 0;
       pl3->next = 0;
     }
-    if (pl == *ppl) break;
+    if (pl == TT.ff->pl) break;
     pl = pl->prev;
   }
 
   // Don't need more input, can start executing.
 
-  dlist_terminate(*ppl);
+  dlist_terminate(TT.ff->pl);
   return 0;
 
 flush:
   if (s) syntax_err(s);
-  llist_traverse(*ppl, free_pipeline);
-  *ppl = 0;
-  llist_traverse(*expect, free);
-  *expect = 0;
 
-  return 0-!!s;
+  return -1;
 }
 
 // Find + and - jobs. Returns index of plus, writes minus to *minus
@@ -3468,7 +3575,7 @@ char *show_job(struct sh_process *pp, char dash)
 // Wait for pid to exit and remove from jobs table, returning process or 0.
 struct sh_process *wait_job(int pid, int nohang)
 {
-  struct sh_process *pp = pp;
+  struct sh_process *pp QUIET;
   int ii, status, minus, plus;
 
   if (TT.jobs.c<1) return 0;
@@ -3509,7 +3616,7 @@ static int wait_pipeline(struct sh_process *pp)
     rc = (pp->flags&PFLAG_NOT) ? !pp->exit : pp->exit;
   }
 
-  while ((pp = wait_job(-1, 1)) && (TT.options&FLAG_i)) {
+  while ((pp = wait_job(-1, 1)) && dashi()) {
     char *s = show_job(pp, pp->dash);
 
     dprintf(2, "%s\n", s);
@@ -3533,7 +3640,7 @@ static void do_prompt(char *prompt)
     if (c=='!') {
       if (*prompt=='!') prompt++;
       else {
-        pp += snprintf(pp, len, "%u", TT.LINENO);
+        pp += snprintf(pp, len, "%ld", TT.ff->lineno);
         continue;
       }
     } else if (c=='\\') {
@@ -3579,13 +3686,15 @@ static void do_prompt(char *prompt)
   writeall(2, toybuf, len);
 }
 
-// returns NULL for EOF, 1 for invalid, else null terminated string.
-static char *get_next_line(FILE *ff, int prompt)
+// returns NULL for EOF or error, else null terminated string.
+static char *get_next_line(FILE *fp, int prompt)
 {
   char *new;
   int len, cc;
+  unsigned uu;
 
-  if (!ff) {
+  if (!fp) return 0;
+  if (prompt>2 || (fp==stdin && dashi())) {
     char ps[16];
 
     sprintf(ps, "PS%d", prompt);
@@ -3602,10 +3711,9 @@ static char *get_next_line(FILE *ff, int prompt)
 
   for (new = 0, len = 0;;) {
     errno = 0;
-    if (!(cc = getc(ff ? : stdin))) {
-      if (TT.LINENO) continue;
-      free(new);
-      return (char *)1;
+    if (!(cc = getc(fp))) {
+      if (prompt!=1 || TT.ff->lineno) continue;
+      cc = 255; // force invalid utf8 sequence detection
     }
     if (cc<0) {
       if (errno == EINTR) continue;
@@ -3614,8 +3722,20 @@ static char *get_next_line(FILE *ff, int prompt)
     if (!(len&63)) new = xrealloc(new, len+65);
     if ((new[len++] = cc) == '\n') break;
   }
-  if (new) new[len] = 0;
+  if (!new) return new;
+  new[len] = 0;
 
+  // Check for binary file?
+  if (prompt<3 && !TT.ff->lineno++ && TT.ff->name) {
+    // A shell script's first line has no high bytes that aren't valid utf-8.
+    for (len = 0; new[len]>6 && 0<(cc = utf8towc(&uu, new+len, 4)); len += cc);
+    if (new[len]) {
+      sherror_msg("'%s' is binary", TT.ff->name); // TODO syntax_err() exit?
+      free(new);
+      new = 0;
+    }
+  }
+//dprintf(2, "%d get_next_line=%s\n", getpid(), new ? : "(null)");
   return new;
 }
 
@@ -3624,7 +3744,6 @@ static char *get_next_line(FILE *ff, int prompt)
        probably have to inline run_command here to do that? Implicit ()
        also "X=42 | true; echo $X" doesn't get X.
        I.E. run_subshell() here sometimes? (But when?)
- TODO: bash supports "break &" and "break > file". No idea why.
  TODO If we just started a new pipeline, implicit parentheses (subshell)
  TODO can't free sh_process delete until ready to dispose else no debug output
  TODO: a | b | c needs subshell for builtins?
@@ -3645,9 +3764,27 @@ static void run_lines(void)
 
   // iterate through pipeline segments
   for (;;) {
+    // Call functions for pending signals, in order received
+    while (TT.nextsig) {
+      struct double_list *dl;
+      sigset_t set;
+
+      // Block signals so list doesn't change under us
+      sigemptyset(&set);
+      sigprocmask(SIG_SETMASK, &set, &set);
+      dl = dlist_pop(&TT.nextsig);
+      sigprocmask(SIG_SETMASK, &set, 0);
+      ss = TT.traps[call_function()->signal = (long)dl->data];
+      TT.ff->signal = (TT.ff->signal<<8)|(toys.exitval&255);
+      free(dl);
+      TT.ff->source = fmemopen(ss, strlen(ss), "r");
+    }
     if (!TT.ff->pl) {
-      if (!end_function(1)) break;
-      goto advance;
+      if (TT.ff->source) break;
+      i = TT.ff->signal;
+      end_fcall();
+// TODO can we move advance logic to start of loop to avoid straddle?
+      if (!i || !TT.ff || !TT.ff->pl) goto advance;
     }
 
     ctl = TT.ff->pl->end->arg->v[TT.ff->pl->end->arg->c];
@@ -3665,20 +3802,19 @@ static void run_lines(void)
       }
 
       if (TT.options&OPT_x) {
-        unsigned lineno;
         char *ss, *ps4 = getvar("PS4");
+        struct sh_fcall *ff;
 
         // duplicate first char of ps4 call depth times
         if (ps4 && *ps4) {
+
+          for (ff = TT.ff, i = 0; ff != TT.ff->prev; ff = ff->next)
+            if (ff->source && ff->name) i++;
           j = getutf8(ps4, k = strlen(ps4), 0);
-          ss = xmalloc(TT.srclvl*j+k+1);
-          for (k = 0; k<TT.srclvl; k++) memcpy(ss+k*j, ps4, j);
+          ss = xmalloc(i*j+k+1);
+          for (k = 0; k<i; k++) memcpy(ss+k*j, ps4, j);
           strcpy(ss+k*j, ps4+j);
-          // show saved line number from function, not next to read
-          lineno = TT.LINENO;
-          TT.LINENO = TT.ff->pl->lineno;
           do_prompt(ss);
-          TT.LINENO = lineno;
           free(ss);
 
           // TODO resolve variables
@@ -3723,29 +3859,9 @@ static void run_lines(void)
       }
     }
 
-    // Is this an executable segment?
+    // If executable segment parse and run next command saving resulting process
     if (!TT.ff->pl->type) {
-      // Is it a flow control jump? These aren't handled as normal builtins
-      // because they move *pl to other pipeline segments which is local here.
-      if (!strcmp(s, "break") || !strcmp(s, "continue")) {
-
-        // How many layers to peel off?
-        i = ss ? atol(ss) : 0;
-        if (i<1) i = 1;
-        if (TT.ff->blk->next && TT.ff->pl->arg->c<3
-            && (!ss || !ss[strspn(ss,"0123456789")]))
-        {
-          while (i && TT.ff->blk->next)
-            if (TT.ff->blk->middle && !strcmp(*TT.ff->blk->middle->arg->v, "do")
-              && !--i && *s=='c') TT.ff->pl = TT.ff->blk->start;
-            else TT.ff->pl = pop_block();
-        }
-        if (i) {
-          syntax_err(s);
-          break;
-        }
-      // Parse and run next command, saving resulting process
-      } else dlist_add_nomalloc((void *)&pplist, (void *)run_command());
+      if ((pp = run_command())) dlist_add_nomalloc((void *)&pplist, (void *)pp);
 
     // Start of flow control block?
     } else if (TT.ff->pl->type == 1) {
@@ -3772,7 +3888,6 @@ static void run_lines(void)
       // If we spawn a subshell, pass data off to child process
       if (TT.ff->blk->next->pipe || !strcmp(s, "(") || (ctl && !strcmp(ctl, "&"))) {
         if (!(pp->pid = run_subshell(0, -1))) {
-
           // zap forked child's cleanup context and advance to next statement
           pplist = 0;
           while (TT.ff->blk->next) TT.ff->blk = TT.ff->blk->next;
@@ -3826,7 +3941,7 @@ static void run_lines(void)
             }
             in = out = *TT.ff->blk->farg.v;
             if (!recalculate(&ll, &in, 0) || *in) {
-              perror_msg("bad math: %s @ %ld", in, (long)(in-out));
+              sherror_msg("bad math: %s @ %ld", in, (long)(in-out));
               break;
             }
 
@@ -3913,13 +4028,14 @@ do_then:
           blk->run = blk->run && toys.exitval;
           toys.exitval = 0;
         } else if (!strcmp(ss, "select")) {
-          if (!(ss = get_next_line(0, 3)) || ss==(void *)1) {
+          if (!(ss = get_next_line(stdin, 3))) {
             TT.ff->pl = pop_block();
             printf("\n");
           } else {
             match = atoi(ss);
+            i = *s;
             free(ss);
-            if (!*ss) {
+            if (!i) {
               TT.ff->pl = blk->start;
               continue;
             } else setvarval(blk->fvar, (match<1 || match>blk->farg.c)
@@ -3937,7 +4053,7 @@ do_then:
             }
             aa = bb = TT.ff->blk->farg.v[i];
             if (!recalculate(&ll, &aa, 0) || *aa) {
-              perror_msg("bad math: %s @ %ld", aa, (long)(aa-bb));
+              sherror_msg("bad math: %s @ %ld", aa, (long)(aa-bb));
               break;
             }
             if (i==1 && !ll) TT.ff->pl = pop_block();
@@ -3987,7 +4103,7 @@ do_then:
         if (!TT.jobs.c) TT.jobcnt = 0;
         pplist->job = ++TT.jobcnt;
         arg_add(&TT.jobs, (void *)pplist);
-        if (TT.options&FLAG_i) dprintf(2, "[%u] %u\n", pplist->job,pplist->pid);
+        if (dashi()) dprintf(2, "[%u] %u\n", pplist->job,pplist->pid);
       } else {
         toys.exitval = wait_pipeline(pplist);
         llist_traverse(pplist, (void *)free_process);
@@ -3995,6 +4111,7 @@ do_then:
       pplist = 0;
     }
 advance:
+    if (!TT.ff || !TT.ff->pl) break;
     // for && and || skip pipeline segment(s) based on return code
     if (!TT.ff->pl->type || TT.ff->pl->type == 3) {
       for (;;) {
@@ -4011,15 +4128,12 @@ advance:
     toys.exitval = wait_pipeline(pplist);
     llist_traverse(pplist, (void *)free_process);
   }
-
-  // exit source context (and function calls on syntax err)
-  while (end_function(0));
 }
 
 // set variable
 static struct sh_vars *initvar(char *name, char *val)
 {
-  return addvar(xmprintf("%s=%s", name, val ? val : ""), TT.ff);
+  return addvar(xmprintf("%s=%s", name, val ? : ""), TT.ff);
 }
 
 static struct sh_vars *initvardef(char *name, char *val, char *def)
@@ -4061,84 +4175,23 @@ static void export(char *str)
 
 FILE *fpathopen(char *name)
 {
+  int fd = open(name, O_RDONLY|O_CLOEXEC), ii;
   struct string_list *sl = 0;
-  FILE *f = fopen(name, "r");
   char *pp = getvar("PATH") ? : _PATH_DEFPATH;
 
-  if (!f) {
+  if (fd==-1) {
     for (sl = find_in_path(pp, name); sl; free(llist_pop(&sl)))
-      if ((f = fopen(sl->str, "r"))) break;
+      if (-1!=(fd = open(sl->str, O_RDONLY|O_CLOEXEC))) break;
     if (sl) llist_traverse(sl, free);
   }
-
-  return f;
-}
-
-// Read script input and execute lines, with or without prompts
-int do_source(char *name, FILE *ff)
-{
-  struct sh_pipeline *pl = 0;
-  struct double_list *expect = 0;
-  unsigned lineno = TT.LINENO, more = 0, wc;
-  int cc, ii;
-  char *new;
-
-  if (++TT.recursion>(50+200*CFG_TOYBOX_FORK)) {
-    error_msg("recursive occlusion");
-
-    goto end;
+  if (fd != -1) {
+    dup2(fd, ii = next_hfd());
+    fcntl(ii, F_SETFD, FD_CLOEXEC);
+    close(fd);
+    fd = ii;
   }
 
-  if (name) TT.ff->omnom = name;
-
-// TODO fix/catch O_NONBLOCK on input?
-// TODO when DO we reset lineno? (!LINENO means \0 returns 1)
-// when do we NOT reset lineno? Inherit but preserve perhaps? newline in $()?
-  if (!name) TT.LINENO = 0;
-
-  do {
-    if ((void *)1 == (new = get_next_line(ff, more+1))) goto is_binary;
-//dprintf(2, "%d getline from %p %s\n", getpid(), ff, new); debug_show_fds();
-    // did we exec an ELF file or something?
-    if (!TT.LINENO++ && name && new) {
-      // A shell script's first line has no high bytes that aren't valid utf-8.
-      for (ii = 0; new[ii]>6 && 0<(cc = utf8towc(&wc, new+ii, 4)); ii += cc);
-      if (new[ii]) {
-is_binary:
-        if (name) error_msg("'%s' is binary", name); // TODO syntax_err() exit?
-        if (new != (void *)1) free(new);
-        new = 0;
-      }
-    }
-
-    // TODO: source <(echo 'echo hello\') vs source <(echo -n 'echo hello\')
-    // prints "hello" vs "hello\"
-
-    // returns 0 if line consumed, command if it needs more data
-    more = parse_line(new, &pl, &expect);
-    free(new);
-    if (more==1) {
-      if (!new) syntax_err("unexpected end of file");
-      else continue;
-    } else if (!more && pl) {
-      TT.ff->pl = pl;
-      run_lines();
-    } else more = 0;
-
-    llist_traverse(pl, free_pipeline);
-    pl = 0;
-    llist_traverse(expect, free);
-    expect = 0;
-  } while (new);
-
-  if (ff) fclose(ff);
-
-  if (!name) TT.LINENO = lineno;
-
-end:
-  TT.recursion--;
-
-  return more;
+  return fd==-1 ? 0 : fdopen(fd, "r");
 }
 
 // On nommu we had to exec(), so parent environment is passed via a pipe.
@@ -4148,7 +4201,6 @@ static void nommu_reentry(void)
   int ii, pid, ppid, len;
   unsigned long ll;
   char *s = 0;
-  FILE *fp;
 
   // Sanity check
   if (!fstat(254, &st) && S_ISFIFO(st.st_mode)) {
@@ -4160,27 +4212,31 @@ static void nommu_reentry(void)
   }
   if (!s || s[len] || pid!=getpid() || ppid!=getppid()) error_exit(0);
 
+  // NOMMU subshell commands come from pipe from parent
+  TT.ff->source = fdopen(254, "r");
+
+  // But first, we have to marshall context across the pipe into child
+
 // TODO signal setup before this so fscanf can't EINTR.
 // TODO marshall TT.jobcnt TT.funcslen: child needs jobs and function list
+// TODO marshall functions (including signal handlers?)
+// TODO test: call function from subshell, send signal to subshell/background
+
   // Marshall magics: $SECONDS $- $LINENO $$ $!
-  if (5!=fscanf(fp = fdopen(254, "r"), "%lld %u %u %u %u%*[^\n]", &TT.SECONDS,
-      &TT.options, &TT.LINENO, &TT.pid, &TT.bangpid)) error_exit(0);
+  if (5!=fscanf(TT.ff->source, "%lld %u %ld %u %u%*[^\n]", &TT.SECONDS,
+      &TT.options, &TT.ff->lineno, &TT.pid, &TT.bangpid)) error_exit(0);
 
   // Read named variables: type, len, var=value\0
   for (;;) {
     len = ll = 0;
-    (void)fscanf(fp, "%u %lu%*[^\n]", &len, &ll);
-    fgetc(fp); // Discard the newline fscanf didn't eat.
+    (void)fscanf(TT.ff->source, "%u %lu%*[^\n]", &len, &ll);
+    fgetc(TT.ff->source); // Discard the newline fscanf didn't eat.
     if (!len) break;
     (s = xmalloc(len+1))[len] = 0;
     for (ii = 0; ii<len; ii += pid)
-      if (1>(pid = fread(s+ii, 1, len-ii, fp))) error_exit(0);
+      if (1>(pid = fread(s+ii, 1, len-ii, TT.ff->source))) error_exit(0);
     set_varflags(s, ll, 0);
   }
-
-  // Perform subshell command(s)
-  do_source(0, fp);
-  xexit();
 }
 
 // init locals, sanitize environment, handle nommu subshell handoff
@@ -4241,9 +4297,6 @@ static void subshell_setup(void)
     cache_ifs(s, TT.ff); // TODO: replace with set(get("IFS")) after loop
   }
 
-  // set/update PWD
-  do_source(0, fmemopen("cd .", 4, "r"));
-
   // set _ to path to this shell
   s = toys.argv[0];
   ss = 0;
@@ -4262,32 +4315,52 @@ static void subshell_setup(void)
   else {
     char buf[16];
 
-    sprintf(buf, "%u", atoi(ss+6)+1);
+    sprintf(buf, "%u", atoi(ss)+1);
     setvarval("SHLVL", buf)->flags |= VAR_EXPORT;
   }
+  if (dashi() && !getvar("PS1")) setvarval("PS1", "$ "); // "\\s-\\v$ "
+  // TODO Set up signal handlers and grab control of this tty.
+  // ^C SIGINT ^\ SIGQUIT ^Z SIGTSTP SIGTTIN SIGTTOU SIGCHLD
+  // setsid(), setpgid(), tcsetpgrp()...
+  signify(SIGINT, 0);
+
+  // Find input source
+  if (TT.sh.c) {
+    TT.ff->source = fmemopen(TT.sh.c, strlen(TT.sh.c), "r");
+    TT.ff->name = "-c";
+  } else if (TT.options&FLAG_s) TT.ff->source = stdin;
+  else if (!(TT.ff->source = fpathopen(TT.ff->name = *toys.optargs)))
+    perror_exit_raw(*toys.optargs);
+
+  // Add additional input sources (in reverse order so they pop off stack right)
+
+  // /etc/profile, ~/.bashrc...
+
+  // set/update PWD, but don't let it overwrite $_
+  call_function()->source = fmemopen("cd .", 4, "r");
+  addvar("_=", TT.ff)->flags = VAR_NOFREE;
 }
 
 void sh_main(void)
 {
-  char *cc = 0;
-  FILE *ff;
+// TODO should expect also move into TT.ff like pl did
+  struct double_list *expect = 0;
+  char *new;
+  unsigned more = 0;
 
 //dprintf(2, "%d main", getpid()); for (unsigned uu = 0; toys.argv[uu]; uu++) dprintf(2, " %s", toys.argv[uu]); dprintf(2, "\n");
 
-  signal(SIGPIPE, SIG_IGN);
+  signify(SIGPIPE, 0);
   TT.options = OPT_B;
   TT.pid = getpid();
   srandom(TT.SECONDS = millitime());
 
   // TODO euid stuff?
   // TODO login shell?
-  // TODO read profile, read rc
-
-  // if (!FLAG(noprofile)) { }
+  // TODO read profile, read rc, if (!FLAG(noprofile)) { }
 
   // If not reentering, figure out if this is an interactive shell.
   if (toys.stacktop) {
-    cc = TT.sh.c;
     if (!FLAG(c)) {
       if (toys.optc==1) toys.optflags |= FLAG_s;
       if (FLAG(s) && isatty(0)) toys.optflags |= FLAG_i;
@@ -4300,37 +4373,78 @@ void sh_main(void)
   }
 
   // Create initial function context
-  call_function();
-  TT.ff->arg.v = toys.optargs;
-  TT.ff->arg.c = toys.optc;
+  call_function()->arg = (struct sh_arg){.v = toys.optargs, .c = toys.optc};
   TT.ff->ifs = " \t\n";
+  TT.ff->name = FLAG(i) ? toys.which->name : "main";
 
-  // Set up environment variables.
-  // Note: can call run_command() which blanks argument sections of TT and this,
+  // Set up environment variables and queue up initial command input source
+  if (CFG_TOYBOX_FORK || toys.stacktop) subshell_setup();
+  else nommu_reentry();
+
+  // Note: run_command() blanks argument sections of TT and this,
   // so parse everything we need from shell command line before here.
-  if (CFG_TOYBOX_FORK || toys.stacktop) subshell_setup(); // returns
-  else nommu_reentry(); // does not return
 
-  if (TT.options&FLAG_i) {
-    if (!getvar("PS1")) setvarval("PS1", getpid() ? "\\$ " : "# ");
-    // TODO Set up signal handlers and grab control of this tty.
-    // ^C SIGINT ^\ SIGQUIT ^Z SIGTSTP SIGTTIN SIGTTOU SIGCHLD
-    // setsid(), setpgid(), tcsetpgrp()...
-    xsignal(SIGINT, SIG_IGN);
+// TODO fix/catch O_NONBLOCK on input?
+
+  // Main execution loop: read input and execute lines, with or without prompts.
+  if (CFG_TOYBOX_FORK) setjmp(TT.forkchild);
+  for (;;) {
+    // if this fcall has source but not dlist_terminate()d pl, get line & parse
+    if (TT.ff->source && (!TT.ff->pl || TT.ff->pl->prev)) {
+      new = get_next_line(TT.ff->source, more+1);
+      more = parse_line(new, &expect);
+      free(new);
+      if (more==1) {
+        if (new) continue;
+        syntax_err("unexpected end of file");
+      }
+      // at EOF or error, close source and signal run_lines to pop fcall
+      if (!new && TT.ff->source) {
+        fclose(TT.ff->source);
+        TT.ff->source = 0;
+      }
+    }
+
+    // TODO: source <(echo 'echo hello\') vs source <(echo -n 'echo hello\')
+    // prints "hello" vs "hello\"
+    if (!more) run_lines();
+    if (!TT.ff) break;
+    more = 0;
+    llist_traverse(TT.ff->pl, free_pipeline);
+    TT.ff->pl = 0;
+    llist_traverse(expect, free);
+    expect = 0;
   }
 
-  if (cc) ff = fmemopen(cc, strlen(cc), "r");
-  else if (TT.options&FLAG_s) ff = (TT.options&FLAG_i) ? 0 : stdin;
-  else if (!(ff = fpathopen(*toys.optargs))) perror_exit_raw(*toys.optargs);
-
-  // Read and execute lines from file
-  if (do_source(cc ? : *toys.optargs, ff))
-    error_exit("%u:unfinished line"+3*!TT.LINENO, TT.LINENO);
+  // exit signal.
 }
 
 // TODO: ./blah.sh one two three: put one two three in scratch.arg
 
 /********************* shell builtin functions *************************/
+
+// Note: "break &" in bash breaks in the child, this breaks in the parent.
+void break_main(void)
+{
+  unsigned ii = *toys.optargs ? atolx_range(*toys.optargs, 1, INT_MAX) : 1,
+    jj = ii;
+  struct sh_fcall *ff = TT.ff->next;
+  struct sh_blockstack *blk = ff->blk;
+
+  // Search for target.
+  for (;;) {
+    if (blk->middle && !strcmp(*blk->middle->arg->v, "do") && !--ii) break;
+    if ((blk = blk->next)) continue;
+    if (ff==TT.ff->prev || ff->function) break;
+    ff = ff->next;
+  }
+  // We try to continue/break N levels deep, but accept fewer.
+  if (ii==jj) error_exit("need for/while/until");
+
+  // Unroll to target
+  while (TT.ff->blk != blk) if (!pop_block()) end_fcall();
+  TT.ff->pl = *toys.which->name=='c' ? TT.ff->blk->start : pop_block();
+}
 
 #define FOR_cd
 #include "generated/flags.h"
@@ -4344,7 +4458,7 @@ void cd_main(void)
 
   // For cd - use $OLDPWD as destination directory
   if (!strcmp(dd, "-") && (!(dd = getvar("OLDPWD")) || !*dd))
-    return perror_msg("No $OLDPWD");
+    return error_msg("No $OLDPWD");
 
   if (*dd == '/') pwd = 0;
 
@@ -4390,9 +4504,17 @@ void cd_main(void)
   }
 }
 
+void continue_main(void)
+{
+  break_main();
+}
+
 void exit_main(void)
 {
-  exit(*toys.optargs ? atoi(*toys.optargs) : 0);
+  toys.exitval = *toys.optargs ? atoi(*toys.optargs) : 0;
+  toys.rebound = 0;
+  // TODO trap EXIT, sigatexit
+  xexit();
 }
 
 // lib/args.c can't +prefix & "+o history" needs space so parse cmdline here
@@ -4441,22 +4563,69 @@ void set_main(void)
   // handle positional parameters
   if (cc) {
     struct arg_list *al, **head;
-    struct sh_arg *arg = &TT.ff->arg;
+    struct sh_fcall *ff = TT.ff->next;
+    struct sh_arg *arg = &ff->arg;
 
-    // don't free memory that's already scheduled for deletion
-    for (al = *(head = &TT.ff->delete); al; al = *(head = &al->next))
+    // Make sure we have a deletion list at correct persistence level
+    if (!ff->pp) {
+      ff->pp = TT.ff->pp;
+      TT.ff->pp = 0;
+    }
+
+    // Was this memory already scheduled for deletion by a previous "set"?
+    for (al = *(head = &ff->pp->delete); al; al = *(head = &al->next))
       if (al->arg == (void *)arg->v) break;
 
     // free last set's memory (if any) so it doesn't accumulate in loop
-    if (al) for (jj = arg->c+1; jj; jj--) {
+    cc = *arg->v;
+    if (al) for (jj = arg->c; jj; jj--) {
       *head = al->next;
       free(al->arg);
       free(al);
+      al = *head;
     }
 
+    // Add copies of each new argument, scheduling them for deletion.
+    *arg = (struct sh_arg){0, 0};
+    arg_add(arg, cc);
     while (toys.optargs[ii])
-      arg_add(arg, push_arg(&TT.ff->delete, strdup(toys.optargs[ii++])));
-    push_arg(&TT.ff->delete, arg->v);
+      arg_add(arg, push_arg(&ff->pp->delete, xstrdup(toys.optargs[ii++])));
+    push_arg(&ff->pp->delete, arg->v);
+  }
+}
+
+#define FOR_trap
+#include "generated/flags.h"
+
+void trap_main(void)
+{
+  int ii, jj;
+  char *sig = *toys.optargs;
+  struct signame sn[] = {{0, "EXIT"}, {NSIG, "DEBUG"}, {NSIG+1, "RETURN"}};
+
+  // Display data when asked
+  if (FLAG(l)) return list_signals();
+  else if (FLAG(p) || !toys.optc) {
+    for (ii = 0; ii<NSIG+2; ii++) if (TT.traps[ii]) {
+      if (!(sig = num_to_sig(ii))) for (jj = 0; jj<ARRAY_LEN(sn); jj++)
+        if (ii==sn[jj].num) sig = sn[jj].name;
+      if (sig) printf("trap -- '%s' %s\n", TT.traps[ii], sig); // TODO $'' esc
+    }
+    return;
+  }
+
+  // Assign new handler to each listed signal
+  if (toys.optc==1 || !**toys.optargs || !strcmp(*toys.optargs, "-")) sig = 0;
+  for (ii = toys.optc>1; toys.optargs[ii]; ii++) {
+    if (1>(jj = sig_to_num(toys.optargs[ii]))) {
+      while (++jj<ARRAY_LEN(sn))
+        if (!strcasecmp(toys.optargs[ii], sn[jj].name)) break;
+      if (jj==ARRAY_LEN(sn)) {
+        sherror_msg("%s: bad signal", toys.optargs[ii]);
+        continue;
+      } else jj = sn[jj].num;
+    }
+    signify(jj, (sig && *sig) ? xstrdup(sig) : sig);
   }
 }
 
@@ -4547,7 +4716,7 @@ void declare_main(void)
   } else if (FLAG(p)) for (arg = toys.optargs; *arg; arg++) {
     struct sh_vars *vv = *varend(ss = *arg) ? 0 : findvar(ss, 0);
 
-    if (!vv) perror_msg("%s: not found", ss);
+    if (!vv) error_msg("%s: not found", ss);
     else {
       xputs(ss = declarep(vv));
       free(ss);
@@ -4566,16 +4735,14 @@ void eval_main(void)
 {
   char *s;
 
-  // borrow the $* expand infrastructure
-  call_function();
-  TT.ff->arg.v = toys.argv;
-  TT.ff->arg.c = toys.optc+1;
-  s = expand_one_arg("\"$*\"", SEMI_IFS);
+  // borrow the $* expand infrastructure to add sh_fcall->source with no ->name
+  TT.ff->arg = (struct sh_arg){.v = toys.argv, .c = toys.optc+1};
+  TT.ff->lineno = TT.ff->next->lineno;
+  s = push_arg(&TT.ff->pp->delete,
+    TT.ff->_ = expand_one_arg("\"$*\"", SEMI_IFS));
+  TT.ff->source = fmemopen(s, strlen(s), "r");
   TT.ff->arg.v = TT.ff->next->arg.v;
   TT.ff->arg.c = TT.ff->next->arg.c;
-  do_source(0, fmemopen(s, strlen(s), "r"));
-  free(dlist_pop(&TT.ff));
-  free(s);
 }
 
 #define FOR_exec
@@ -4586,19 +4753,19 @@ void exec_main(void)
   char *ee[1] = {0}, **old = environ;
 
   // discard redirects and return if nothing to exec
-  free(TT.pp->urd);
-  TT.pp->urd = 0;
+  free(TT.ff->pp->urd);
+  TT.ff->pp->urd = 0;
   if (!toys.optc) return;
 
+//TODO zap isexec
   // exec, handling -acl
   TT.isexec = *toys.optargs;
   if (FLAG(c)) environ = ee;
   if (TT.exec.a || FLAG(l))
-    *toys.optargs = xmprintf("%s%s", FLAG(l) ? "-" : "", TT.exec.a?:TT.isexec);
+    *toys.optargs = xmprintf("-%s"+!FLAG(l), TT.exec.a?:TT.isexec);
   sh_exec(toys.optargs);
 
   // report error (usually ENOENT) and return
-  perror_msg("%s", TT.isexec);
   if (*toys.optargs != TT.isexec) free(*toys.optargs);
   TT.isexec = 0;
   toys.exitval = 127;
@@ -4649,7 +4816,7 @@ void jobs_main(void)
     if (toys.optc) {
       if (!(s = toys.optargs[i])) break;
       if ((j = find_job(s+('%' == *s))) == -1) {
-        perror_msg("%s: no such job", s);
+        error_msg("%s: no such job", s);
 
         continue;
       }
@@ -4673,10 +4840,10 @@ void local_main(void)
   // find local variable context
   for (ff = TT.ff;; ff = ff->next) {
     if (ff == TT.ff->prev) return error_msg("not in function");
-    if (ff->vars) break;
+    if (ff->function) break;
   }
 
-  // list existing vars (todo: 
+  // list existing vars (todo:
   if (!toys.optc) {
     for (var = ff->vars; var; var++) xputs(var->str); // TODO escape
     return;
@@ -4689,7 +4856,7 @@ void local_main(void)
       continue;
     }
 
-    if ((var = findvar(*arg, &ff2)) && ff == ff2 && !*eq) continue;
+    if ((var = findvar(*arg, &ff2)) && ff==ff2 && !*eq) continue;
     if (var && (var->flags&VAR_READONLY)) {
       error_msg("%.*s: readonly variable", (int)(varend(*arg)-*arg), *arg);
       continue;
@@ -4708,35 +4875,49 @@ void local_main(void)
   }
 }
 
+void return_main(void)
+{
+  struct sh_fcall *ff;
+  char *ss;
+
+  if (*toys.optargs) {
+    toys.exitval = estrtol(*toys.optargs, &ss, 0);
+    if (errno || *ss) return error_msg("NaN");
+  }
+
+  // Do we have a non-transparent function context in the call stack?
+  for (ff = TT.ff; !ff->function && !ff->source; ff = ff->next)
+    if (ff==TT.ff->prev) return error_msg("not function or source");
+
+  while (TT.ff!=ff) end_fcall();
+  TT.ff->pl = 0;
+}
+
 void shift_main(void)
 {
   long long by = 1;
 
   if (toys.optc) by = atolx(*toys.optargs);
-  by += TT.ff->shift;
-  if (by<0 || by>=TT.ff->arg.c) toys.exitval++;
-  else TT.ff->shift = by;
+  by += TT.ff->next->shift;
+  if (by<0 || by>=TT.ff->next->arg.c) toys.exitval++;
+  else TT.ff->next->shift = by;
 }
 
+// TODO add tests: sh -c "source input four five" one two three
 void source_main(void)
 {
-  char *name = *toys.optargs;
-  FILE *ff = fpathopen(name);
+  int ii;
 
-  if (!ff) return perror_msg_raw(name);
-  // $0 is shell name, not source file name while running this
-// TODO add tests: sh -c "source input four five" one two three
+  if (!(TT.ff->source = fpathopen(*toys.optargs)))
+    return perror_msg_raw(*toys.optargs);
+
+  // lifetime of optargs handled by TT.ff->pp
+  TT.ff->_ = toys.optargs[toys.optc-1];
+  TT.ff->name = *toys.optargs;
   *toys.optargs = *toys.argv;
-  ++TT.srclvl;
-  call_function();
-  TT.ff->arg.v = toys.optargs;
-  TT.ff->arg.c = toys.optc;
-  TT.ff->oldlineno = TT.LINENO;
-  TT.LINENO = 0;
-  do_source(name, ff);
-  TT.LINENO = TT.ff->oldlineno;
-  free(dlist_pop(&TT.ff));
-  --TT.srclvl;
+  TT.ff->arg.v = toys.argv; // $0 is shell name, not source file name. Bash!
+  for (ii = 0; toys.argv[ii]; ii++);
+  TT.ff->arg.c = ii;
 }
 
 #define FOR_wait

@@ -28,7 +28,7 @@ config HEXDUMP
 
 config HD
   bool "hd"
-  default HEXDUMP
+  default n
   help
     usage: hd [FILE...]
 
@@ -102,7 +102,7 @@ void do_hexdump(int fd, char *name)
     continue;
 
 newline:
-    strncpy(TT.linebuf+(TT.bc%16), toybuf, TT.len);
+    memcpy(TT.linebuf+(TT.bc%16), toybuf, TT.len);
     TT.bc = TT.bc % 16 + TT.len;
     sl = 0;
     if (TT.pos + TT.bc == TT.s+TT.n || TT.fn == toys.optc || TT.bc == 16) {
@@ -151,5 +151,5 @@ void hexdump_main(void)
   else TT.fmt = " %04x";
 
   loopfiles(toys.optargs, do_hexdump);
-  FLAG(C) ? printf("%08llx\n", TT.pos) : printf("%07llx\n", TT.pos);
+  printf("%0*llx\n", 7+FLAG(C), TT.pos);
 }

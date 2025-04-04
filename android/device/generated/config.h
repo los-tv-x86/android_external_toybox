@@ -30,6 +30,8 @@
 #define USE_TOYBOX_SUID(...)
 #define CFG_TOYBOX_UID_SYS 100
 #define CFG_TOYBOX_UID_USR 500
+#define CFG_TOYBOX_ZHELP 0
+#define USE_TOYBOX_ZHELP(...)
 #define CFG_ACPI 1
 #define USE_ACPI(...) __VA_ARGS__
 #define CFG_ARCH 0
@@ -38,6 +40,8 @@
 #define USE_ARPING(...)
 #define CFG_ARP 0
 #define USE_ARP(...)
+#define CFG_AWK 0
+#define USE_AWK(...)
 #define CFG_ASCII 0
 #define USE_ASCII(...)
 #define CFG_BASE32 0
@@ -106,6 +110,8 @@
 #define USE_CROND(...)
 #define CFG_CRONTAB 0
 #define USE_CRONTAB(...)
+#define CFG_CSPLIT 0
+#define USE_CSPLIT(...)
 #define CFG_CUT 1
 #define USE_CUT(...) __VA_ARGS__
 #define CFG_DATE 1
@@ -132,8 +138,8 @@
 #define USE_DHCP6(...)
 #define CFG_DHCPD 0
 #define USE_DHCPD(...)
-#define CFG_DHCP 0
-#define USE_DHCP(...)
+#define CFG_DHCP 1
+#define USE_DHCP(...) __VA_ARGS__
 #define CFG_DIFF 1
 #define USE_DIFF(...) __VA_ARGS__
 #define CFG_DIRNAME 1
@@ -310,8 +316,6 @@
 #define USE_KILL(...) __VA_ARGS__
 #define CFG_KLOGD 0
 #define USE_KLOGD(...)
-#define CFG_KLOGD_SOURCE_RING_BUFFER 0
-#define USE_KLOGD_SOURCE_RING_BUFFER(...)
 #define CFG_LAST 0
 #define USE_LAST(...)
 #define CFG_LINK 0
@@ -358,6 +362,8 @@
 #define USE_MDEV_CONF(...)
 #define CFG_MDEV 0
 #define USE_MDEV(...)
+#define CFG_MEMEATER 1
+#define USE_MEMEATER(...) __VA_ARGS__
 #define CFG_MICROCOM 1
 #define USE_MICROCOM(...) __VA_ARGS__
 #define CFG_MIX 0
@@ -366,16 +372,6 @@
 #define USE_MKDIR(...) __VA_ARGS__
 #define CFG_MKDIR_Z 1
 #define USE_MKDIR_Z(...) __VA_ARGS__
-#define CFG_MKE2FS_EXTENDED 0
-#define USE_MKE2FS_EXTENDED(...)
-#define CFG_MKE2FS_GEN 0
-#define USE_MKE2FS_GEN(...)
-#define CFG_MKE2FS 0
-#define USE_MKE2FS(...)
-#define CFG_MKE2FS_JOURNAL 0
-#define USE_MKE2FS_JOURNAL(...)
-#define CFG_MKE2FS_LABEL 0
-#define USE_MKE2FS_LABEL(...)
 #define CFG_MKFIFO 1
 #define USE_MKFIFO(...) __VA_ARGS__
 #define CFG_MKFIFO_Z 1
@@ -414,6 +410,8 @@
 #define USE_NICE(...) __VA_ARGS__
 #define CFG_NL 1
 #define USE_NL(...) __VA_ARGS__
+#define CFG_NOLOGIN 0
+#define USE_NOLOGIN(...)
 #define CFG_NOHUP 1
 #define USE_NOHUP(...) __VA_ARGS__
 #define CFG_NPROC 1
@@ -598,6 +596,10 @@
 #define USE_TRUNCATE(...) __VA_ARGS__
 #define CFG_TR 1
 #define USE_TR(...) __VA_ARGS__
+#define CFG_TS 0
+#define USE_TS(...)
+#define CFG_TSORT 0
+#define USE_TSORT(...)
 #define CFG_TTY 1
 #define USE_TTY(...) __VA_ARGS__
 #define CFG_TUNCTL 1

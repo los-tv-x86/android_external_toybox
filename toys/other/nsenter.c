@@ -76,6 +76,10 @@ config NSENTER
 #define unshare(flags) syscall(SYS_unshare, flags)
 #define setns(fd, nstype) syscall(SYS_setns, fd, nstype)
 
+#ifndef CLONE_NEWCGROUP
+#define CLONE_NEWCGROUP 0x02000000
+#endif
+
 GLOBALS(
   char *UupnmiC[7];
   long t;

@@ -20,27 +20,26 @@ config PATCH
   bool "patch"
   default y
   help
-    usage: patch [-Rlsu] [-d DIR] [-i PATCH] [-p DEPTH] [-F FUZZ] [--dry-run] [FILE [PATCH]]
+    usage: patch [-Rlsuv] [-d DIR] [-i FILE] [-p DEPTH] [-F FUZZ] [--dry-run] [FILE [PATCH]]
 
     Apply a unified diff to one or more files.
 
     -d	Modify files in DIR
     -F	Fuzz factor (number of non-matching context lines allowed per hunk)
-    -i	Input patch file (default=stdin)
+    -i	Input patch from FILE (default=stdin)
     -l	Loose match (ignore whitespace)
     -p	Number of '/' to strip from start of file paths (default=all)
     -R	Reverse patch
     -s	Silent except for errors
-    -u	Ignored (only handles "unified" diffs)
     -v	Verbose (-vv to see decisions)
     --dry-run Don't change files, just confirm patch applies
 
-    This version of patch only handles unified diffs, and only modifies
-    a file when all hunks to that file apply. Patch prints failed hunks
+    Only handles "unified" diff format (-u is assumed and ignored). Only
+    modifies files when all hunks to that file apply. Prints failed hunks
     to stderr, and exits with nonzero status if any hunks fail.
 
-    A file compared against /dev/null (or with a date <= the epoch) is
-    created/deleted as appropriate. The default -F value is the number of
+    Files compared against /dev/null (or with a date <= the unix epoch) are
+    created/deleted as appropriate. Default -F value is the number of
     leading/trailing context lines minus one (usually 2).
 */
 
@@ -60,7 +59,7 @@ GLOBALS(
 // TODO xgetline() instead, but replace_tempfile() wants fd...
 char *get_line(int fd)
 {
-  char c, *buf = NULL;
+  char c, *buf = 0;
   long len = 0;
 
   for (;;) {
@@ -114,7 +113,7 @@ static void fail_hunk(void)
 
   TT.state = 2;
   llist_traverse(TT.current_hunk, do_line);
-  TT.current_hunk = NULL;
+  TT.current_hunk = 0;
   if (!FLAG(dry_run)) delete_tempfile(TT.filein, TT.fileout, &TT.tempname);
   TT.state = 0;
 }
@@ -167,6 +166,7 @@ static int apply_one_hunk(void)
     }
   }
   matcheof = !trail || trail < TT.context;
+  if (FLAG(F) && !TT.F) fuzz = 0;
   if (fuzz>1) allfuzz = TT.F ? : TT.context ? TT.context-1 : 0;
 
   // Loop through input data searching for this hunk. Match all context
@@ -309,7 +309,7 @@ static char *unquote_file(char *filename)
 void patch_main(void)
 {
   int state = 0, patchlinenum = 0, strip = 0;
-  char *oldname = NULL, *newname = NULL;
+  char *oldname = 0, *newname = 0;
 
   if (toys.optc == 2) TT.i = toys.optargs[1];
   if (TT.i) TT.filepatch = xopenro(TT.i);
@@ -317,12 +317,11 @@ void patch_main(void)
 
   if (TT.d) xchdir(TT.d);
 
-  // Loop through the lines in the patch
+  // Loop through the lines in the patch file (-i or stdin) collecting hunks
   for (;;) {
     char *patchline;
 
-    patchline = get_line(TT.filepatch);
-    if (!patchline) break;
+    if (!(patchline = get_line(TT.filepatch))) break;
 
     // Other versions of patch accept damaged patches, so we need to also.
     if (strip || !patchlinenum++) {
@@ -330,7 +329,7 @@ void patch_main(void)
       if (len && patchline[len-1] == '\r') {
         if (!strip && !FLAG(s)) fprintf(stderr, "Removing DOS newlines\n");
         strip = 1;
-        patchline[len-1]=0;
+        patchline[len-1] = 0;
       }
     }
     if (!*patchline) {
@@ -352,11 +351,11 @@ void patch_main(void)
 
         // If we've consumed all expected hunk lines, apply the hunk.
         if (!TT.oldlen && !TT.newlen) state = apply_one_hunk();
-        continue;
+      } else {
+        dlist_terminate(TT.current_hunk);
+        fail_hunk();
+        state = 0;
       }
-      dlist_terminate(TT.current_hunk);
-      fail_hunk();
-      state = 0;
       continue;
     }
 
@@ -373,7 +372,7 @@ void patch_main(void)
       free(*name);
       finish_oldfile();
 
-      // Trim date from end of filename (if any).  We don't care.
+      // Trim date from end of filename (if any). Date<=epoch means delete.
       for (s = patchline+4; *s && *s!='\t'; s++);
       i = atoi(s);
       if (i>1900 && i<=1970) *name = xstrdup("/dev/null");
