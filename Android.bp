@@ -563,7 +563,7 @@ cc_binary {
         "libz",
         "libbase",
         "libcgrouprc",
-        "libcgrouprc_format",
+        "libprocessgroup_util",
         "libcrypto_static",
         "liblog",
         "libprocessgroup",
